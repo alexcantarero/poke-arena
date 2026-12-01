@@ -8,7 +8,8 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { asistencias, events, matches, tournamentResults, tournaments } from "@/db/schema";
-import { EVENTOS_EUROPA_2027, TEMPORADA_EVENTOS } from "@/data/eventos-europa";
+import { TEMPORADA_EVENTOS } from "@/data/eventos-europa";
+import { sincronizarEventosOficiales } from "@/lib/eventosOficialesDb";
 import { withFlash } from "@/lib/flash";
 import { camposTorneo, claveDireccion, detallesEvento, parseEventosPegados } from "@/lib/eventosPegados";
 import { direccionesDeTorneos, guardarDireccion } from "@/lib/torneoDireccionDb";
@@ -42,43 +43,13 @@ import {
  */
 export async function importEuropeanEvents() {
   await requireManager();
-
-  const existentes = new Set(
-    (await db.select({ id: events.id }).from(events)
-      .where(inArray(events.id, EVENTOS_EUROPA_2027.map((e) => e.id))))
-      .map((r) => r.id),
-  );
-
-  let nuevos = 0;
-  let actualizados = 0;
-
-  for (const e of EVENTOS_EUROPA_2027) {
-    const values = {
-      title: e.title,
-      date: e.date,
-      endDate: e.endDate ?? null,
-      kind: "tourney",
-      tournamentKind: e.tournamentKind,
-      location: e.location,
-      url: e.url ?? "",
-      competitionId: null,
-      tournamentId: null,
-      note: e.confirmar ? "Fecha por confirmar: las fuentes no coinciden." : "",
-    };
-    if (existentes.has(e.id)) {
-      await db.update(events).set(values).where(eq(events.id, e.id));
-      actualizados++;
-    } else {
-      await db.insert(events).values({ id: e.id, ...values });
-      nuevos++;
-    }
-  }
-
+  // v0.141 — lo mismo que hace el cron cada noche: calendario al día y torneo en borrador para los próximos.
+  const r = await sincronizarEventosOficiales();
   refresh();
   redirect(withFlash(
     "/calendario",
     "ok",
-    `Eventos de Europa ${TEMPORADA_EVENTOS}: ${nuevos} nuevo(s) y ${actualizados} actualizado(s).`,
+    `Eventos de Europa ${TEMPORADA_EVENTOS}: ${r.eventos} nuevo(s) en el calendario y ${r.torneos} torneo(s) creado(s). El resto ya estaba.`,
   ));
 }
 

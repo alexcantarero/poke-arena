@@ -19,7 +19,8 @@ import { PasswordForm } from "@/components/PasswordForm";
 import { BorrarCuenta } from "@/components/BorrarCuenta";
 import { AppMovil } from "@/components/AppMovil";
 import { vapid } from "@/lib/pushDb";
-import { registroLibre } from "@/lib/ajustesExtraDb";
+import { leerAjuste, registroLibre } from "@/lib/ajustesExtraDb";
+import { EstadoCron, leerCron } from "@/components/EstadoCron";
 import { cambiarRegistroLibre } from "@/actions";
 import { isOwner } from "@/lib/auth";
 import { saveArchetypeParents } from "@/actions";
@@ -58,6 +59,8 @@ export default async function SettingsPage() {
   const discord = { resultados: estDc.canales.resultados !== "sinVariable", liga: estDc.canales.liga !== "sinVariable", agenda: estDc.canales.agenda !== "sinVariable" };
   const invites = manager ? await loadInvites() : [];
   const libre = manager ? await registroLibre() : false; // v0.135
+  // v0.141 — lo que hizo el cron la última noche (para las tarjetas de Limitless).
+  const cronUltimo = manager ? leerCron(await leerAjuste("cron_ultimo")) : null;
   const eloScope = asEloScope(snap.config.eloScope);
   const emails: Record<string, string> = manager ? await loadPlayerEmails() : {};
   // Lo importado de los Regionales va aparte del snapshot: crece más deprisa
@@ -137,6 +140,7 @@ export default async function SettingsPage() {
       {/* v0.140 — la app en el móvil: instalarla y las notificaciones push. */}
       <Grupo id="app" titulo={tr(lng, "v140.grupo")}>
         <div className="card p-4"><AppMovil vapidPublica={vapid()?.publica ?? null} /></div>
+        <p className="mt-2 text-sm"><a href="/novedades" className="font-semibold text-info hover:underline">{tr(lng, "v141.verNovedades")}</a></p>
       </Grupo>
 
       <Grupo id="cuenta" titulo={tr(lng, "x.e92a19d9")}>
@@ -382,6 +386,8 @@ export default async function SettingsPage() {
           {/* --- v0.36: importar los torneos online de Limitless --- */}
           <div className="card mb-4 p-4">
             <p className="label mb-2">{tr(lng, "x.4f4ec947")}</p>
+            {/* v0.141 — lo que hizo el cron anoche: los botones quedan para recuperar. */}
+            <EstadoCron lng={lng} c={cronUltimo} que="limitless" />
             <p className="mb-3 text-sm text-muted">
               {tr(lng, "x.9edac8ac")}
             </p>
@@ -411,6 +417,7 @@ export default async function SettingsPage() {
           {/* --- v0.44: torneos online semanales previstos en el calendario --- */}
           <div className="card mb-4 p-4">
             <p className="label mb-2">{tr(lng, "x.98fa9601")}</p>
+            <EstadoCron lng={lng} c={cronUltimo} que="series" />
             <p className="mb-3 text-sm text-muted">
               Busca en Limitless las series que se juegan cada semana o más a menudo, con más de
               100 jugadores de media, y pone en el calendario sus próximas ediciones. Crown of

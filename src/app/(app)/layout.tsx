@@ -39,6 +39,9 @@ import { cargarPendientesDe, currentPlayer, estadoTutoriales, loadConfig, region
 import { avisosDe, esCuentaNueva } from "@/lib/avisos";
 import { nombreOficialDe } from "@/lib/nombreOficialDb";
 import { confirmacionesPendientes } from "@/lib/ligaAutoDb";
+import { hayNovedades, VERSION_NOVEDADES } from "@/lib/actualizaciones";
+import { avisarNovedades } from "@/lib/novedadesDb";
+import { after } from "next/server";
 import { resetReciente, tocaRecordarLadder } from "@/lib/recordatorios";
 import { leerLogros } from "@/lib/logros";
 import type { Lang } from "@/lib/i18n";
@@ -96,7 +99,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     faltaOficial: !miNombreOficial, cuentaNueva: esCuentaNueva(me.joined, ahoraMs),
     torneosProximos: proximos, regionalNuevo,
     porConfirmar, sinInstalar: jar.get("arena-app")?.value !== "1",
+    novedades: hayNovedades(jar.get("arena-novedades")?.value) ? VERSION_NOVEDADES : null,
   }).length;
+  // v0.141 — tras desplegar una versión con novedades, el push a todos (una vez; después de responder).
+  try { after(avisarNovedades); } catch { /* fuera de una petición */ }
   const campana = (
     <Link href="/avisos" className="campana" aria-label={nAvisos ? `${tr(lang, "v131.avisos")}: ${nAvisos}` : tr(lang, "v131.avisos")} title={tr(lang, "v131.avisos")}>
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -10,6 +10,7 @@ import { nombreOficialDe } from "@/lib/nombreOficialDb";
 import { confirmacionesPendientes } from "@/lib/ligaAutoDb";
 import { confirmarResultadoLiga } from "@/actions";
 import { cookies } from "next/headers";
+import { hayNovedades, NOVEDADES, VERSION_NOVEDADES } from "@/lib/actualizaciones";
 import { resetReciente, tocaRecordarLadder, LADDER_CADA_DIAS } from "@/lib/recordatorios";
 import { tr, trf } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -48,6 +49,7 @@ export default async function AvisosPage() {
     faltaOficial: !oficial, cuentaNueva: esCuentaNueva(me.joined, ahora),
     torneosProximos: proximos, proximoLiga: rival ? { rival } : null, regionalNuevo,
     porConfirmar, sinInstalar: jar.get("arena-app")?.value !== "1",
+    novedades: hayNovedades(jar.get("arena-novedades")?.value) ? VERSION_NOVEDADES : null,
   });
 
   const texto = (a: Aviso): { titulo: string; detalle: string; boton: string } => {
@@ -56,6 +58,7 @@ export default async function AvisosPage() {
       case "liga": return { titulo: trf(lng, "v131.a.liga", { n: a.n ?? 0 }), detalle: a.nombre ? trf(lng, "v136.a.ligaRival", { r: a.nombre }) : tr(lng, "v131.a.ligaD"), boton: tr(lng, "v131.a.ligaB") };
       case "torneo": return { titulo: trf(lng, "v136.a.torneo", { n: a.nombre ?? "" }), detalle: trf(lng, "v136.a.torneoD", { f: a.fecha ?? "" }), boton: tr(lng, "v129.preparar") };
       case "confirmar": return { titulo: trf(lng, "v140.a.confirmar", { n: a.nombre ?? "" }), detalle: tr(lng, "v140.a.confirmarD"), boton: "" };
+      case "novedades": return { titulo: trf(lng, "v141.a.novedades", { v: a.nombre ?? "" }), detalle: NOVEDADES[0]?.titulo ?? "", boton: tr(lng, "v141.a.novedadesB") };
       case "instalar": return { titulo: tr(lng, "v140.a.instalar"), detalle: tr(lng, "v140.a.instalarD"), boton: tr(lng, "v140.a.instalarB") };
       case "regional": return { titulo: trf(lng, "v136.a.regional", { n: a.nombre ?? "" }), detalle: tr(lng, "v136.a.regionalD"), boton: tr(lng, "v136.a.regionalB") };
       case "reset": return { titulo: tr(lng, "v124.resetTitulo"), detalle: tr(lng, "v124.resetTexto"), boton: tr(lng, "v124.resetBoton") };

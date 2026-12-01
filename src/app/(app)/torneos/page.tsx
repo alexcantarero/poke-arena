@@ -13,8 +13,6 @@ import { agruparTorneos, estadoVisible, filtrarTorneos } from "@/lib/torneosList
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { canManageLeague } from "@/lib/auth";
-import { importLocalTournaments } from "@/actions";
-import { TORNEOS_ZONA_2026, yaExiste } from "@/data/torneos-zona-2026";
 import { AutoSubmitForm } from "@/components/AutoSubmitForm";
 import { toneOf } from "@/lib/calendar";
 import { urlDeObjeto } from "@/lib/objetos";
@@ -44,9 +42,6 @@ export default async function TournamentsPage({
   const myCp = me ? playerCp(snap, me.id, season) : null;
 
   /* v0.15 — los torneos de la zona de oct–nov que aún no están en la app. */
-  const zonaPendientes = me && canManageLeague(me.role)
-    ? TORNEOS_ZONA_2026.filter((z) => !yaExiste(z, snap.tournaments))
-    : [];
 
   const mine = me ? snap.tournaments.filter((t) => t.results.some((r) => r.playerId === me.id)) : [];
   const cpTotalGroup = snap.players.reduce((a, p) => a + playerCp(snap, p.id, season).total, 0);
@@ -157,24 +152,6 @@ export default async function TournamentsPage({
       {/* v0.63 — fuera «Tus huecos de Best Finish Limit»: ya está, entero, en el
           perfil. «Tus CP» lleva allí. */}
 
-      {zonaPendientes.length > 0 && (
-        <section className="card mb-5">
-          <div className="card-head">
-            <div className="min-w-0">
-              <h2 className="text-lg font-bold">{tr(lng, "x.0b260139")}</h2>
-              <p className="text-xs text-muted">
-                {zonaPendientes.length} por añadir: Challenges y Cups de Catalunya, y los Regionales
-                de Niza y Gdansk. Entran como borrador; los que ya estén se saltan.
-              </p>
-            </div>
-          </div>
-          <form action={importLocalTournaments} className="p-4">
-            <button className="btn btn-brand w-full sm:w-auto" type="submit">
-              <Icon name="plus" className="size-4" /> Añadir {zonaPendientes.length} torneos
-            </button>
-          </form>
-        </section>
-      )}
 
       {/* v0.85 — apuntar un resultado de Cup o Challenge visto en la tienda: puesto
           y mazo, sin nombres. Alimenta el meta local del recomendador. */}

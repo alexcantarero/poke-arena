@@ -21,9 +21,8 @@
    DONDE LAS FUENTES NO COINCIDEN
    ------------------------------
    · **El Internacional de Europa.** Serebii dice 19–21 de febrero de 2027;
-     PokéBeach dice 13–15. El 13–15 de febrero es exactamente la fecha del
-     Internacional de **2026**, así que huele a arrastre del año anterior, y
-     se ha puesto la de Serebii. Va marcado con `confirmar: true`.
+     PokéBeach decía 13–15 (la fecha de 2026). CONFIRMADO el 30/11/2026: 19–21
+     de febrero (Serebii, Dittobase y el anuncio en Bulbagarden coinciden).
    · **Noviembre de 2026.** PokéBeach lo lee como un Regional en Bolonia;
      Serebii, como Stuttgart, y deja Bolonia en junio de 2027 como Special
      Event. Que la web oficial tenga ficha de «2027 Stuttgart Regional
@@ -114,9 +113,7 @@ export const EVENTOS_EUROPA_2027: EventoOficial[] = [
     tournamentKind: "international",
     location: "Londres, Reino Unido",
     url: "https://championships.pokemon.com/en-us/events/internationals/2027/london",
-    // Serebii dice 19–21 de febrero; PokéBeach, 13–15 (que es la fecha del
-    // Internacional de 2026). Comprobadlo antes de sacar vuelos.
-    confirmar: true,
+    // Confirmado el 30/11/2026: 19–21 de febrero (Serebii, Dittobase y Bulbagarden coinciden).
   },
   {
     id: "eu-2027-lisboa",

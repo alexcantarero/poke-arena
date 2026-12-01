@@ -2,6 +2,42 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.141.0] — 2026-11-30
+
+**Sin migración ni dependencias nuevas.**
+
+### Arreglado
+
+- **«No se han auto creado los Regionales e Internacionales próximos».** La lista de eventos
+  oficiales de Europa solo entraba en el calendario si alguien pulsaba el botón de Ajustes, y
+  nunca creaba el torneo. Ahora el cron, cada noche, pone cada evento en el calendario y crea en
+  borrador el **torneo** de los que caen en los próximos 120 días (hoy: Birmingham y el EUIC),
+  enlazado con su evento; si ya había uno igual, enlaza ese. El botón de Ajustes hace lo mismo al
+  momento. `lib/eventosOficiales.ts` (2 pruebas).
+- **EUIC 2027 confirmado: 19–21 de febrero** (Serebii, Dittobase y Bulbagarden coinciden): fuera el
+  aviso de «por confirmar».
+
+### Añadido
+
+- **Novedades de cada actualización**: página `/novedades`, aviso en la campana hasta que se abre y
+  **push a todos los que tengan las notificaciones activadas** la primera vez que alguien entra
+  tras desplegar (una vez por versión). Esta primera resume lo importante de las últimas
+  versiones. `lib/actualizaciones.ts` (2 pruebas).
+- **Ajustes → torneos online de Limitless y series previstas**: dicen qué hizo el automático de
+  la última noche (torneos, resultados, rondas y cuántos faltan), así que los botones quedan para
+  recuperar, no para el día a día.
+
+### Cambiado
+
+- El automático de cada noche completa **15 torneos online sin rondas** (eran 6) y mira los
+  **últimos 3 días** de Limitless (eran 2), para que una noche fallida no deje huecos.
+
+### Quitado
+
+- La tarjeta **«Torneos de la zona · octubre y noviembre»** de Torneos y su lista escrita a mano
+  (`data/torneos-zona-2026.ts`): era una carga única de septiembre, ya caducada. Las Cups y
+  Challenges entran pegando el localizador en el Calendario; los Regionales, solos.
+
 ## [0.140.0] — 2026-11-26
 
 **Con migración**: `drizzle/0040_v0_140_0.sql` (`push_suscripciones`, `push_enviados`,

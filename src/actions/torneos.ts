@@ -11,7 +11,6 @@ import { db } from "@/db";
 import { archetypes, events, games, matches, players, tournamentResults, tournaments } from "@/db/schema";
 import { borrarTorneosAbandonados, cerrarTorneosTerminados } from "@/lib/limpiezaDb";
 import { canManageLeague } from "@/lib/auth";
-import { TORNEOS_ZONA_2026, yaExiste } from "@/data/torneos-zona-2026";
 import { newId, todayISO } from "@/lib/format";
 import { cpKindOf, seasonOfDate } from "@/lib/cp";
 import { withFlash } from "@/lib/flash";
@@ -311,61 +310,6 @@ export async function deleteTournamentResult(fd: FormData) {
   await db.delete(tournamentResults).where(eq(tournamentResults.id, id));
   refresh();
   redirect(withFlash(`/torneos/${row.tournamentId}`, "ok", await msj("x.7eb9d646")));
-}
-
-/**
- * v0.15 — Importar los torneos de la zona de octubre y noviembre de 2026
- * (`src/data/torneos-zona-2026.ts`) como borradores.
- *
- * Solo inserta: si el torneo ya existe —por id, o porque alguien lo creó a
- * mano el mismo día, del mismo tipo y en la misma tienda— se salta y no se
- * toca. Así se puede pulsar las veces que haga falta sin pisar correcciones.
- *
- * Los Regionales se enlazan con su evento del calendario (los de Europa), y
- * el calendario deja de pintar el evento suelto: si no, Niza salía dos veces.
- */
-export async function importLocalTournaments() {
-  const actor = await requireManager();
-
-  const existentes = await db.select({
-    id: tournaments.id, date: tournaments.date, kind: tournaments.kind,
-    name: tournaments.name, venue: tournaments.venue, city: tournaments.city,
-  }).from(tournaments);
-
-  let nuevos = 0;
-  let saltados = 0;
-  for (const z of TORNEOS_ZONA_2026) {
-    if (yaExiste(z, existentes)) { saltados++; continue; }
-    await db.insert(tournaments).values({
-      id: z.id,
-      name: z.name,
-      kind: z.kind,
-      status: "draft",
-      scope: "onsite",
-      format: "standard",
-      bestOf: z.bestOf,
-      date: z.date,
-      endDate: z.endDate ?? null,
-      startTime: z.startTime ?? null,
-      venue: z.venue,
-      city: z.city,
-      country: z.country,
-      season: seasonOfDate(z.date),
-      division: "masters",
-      notes: z.revisar ? `Revisar la fecha: ${z.revisar}` : "",
-      createdBy: actor.id,
-    }).onConflictDoNothing();
-    existentes.push({ id: z.id, date: z.date, kind: z.kind, name: z.name, venue: z.venue, city: z.city });
-    if (z.eventoId) {
-      await db.update(events).set({ tournamentId: z.id })
-        .where(and(eq(events.id, z.eventoId), isNull(events.tournamentId)));
-    }
-    nuevos++;
-  }
-
-  refresh();
-  redirect(withFlash("/torneos", "ok",
-    `Torneos de la zona: ${nuevos} nuevo(s)${saltados ? `, ${saltados} ya estaban` : ""}.`));
 }
 
 /* ============================================================ v0.3.0 ==== */

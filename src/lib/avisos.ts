@@ -13,7 +13,7 @@
    sigue descartada. Esto es dentro de la web.
    ========================================================================= */
 
-export type TipoAviso = "resultado" | "liga" | "reset" | "ladder" | "inscripcion" | "nick" | "oficial" | "torneo" | "regional" | "confirmar" | "instalar";
+export type TipoAviso = "resultado" | "liga" | "reset" | "ladder" | "inscripcion" | "nick" | "oficial" | "torneo" | "regional" | "confirmar" | "instalar" | "novedades";
 
 export type Aviso = {
   id: string;
@@ -55,6 +55,8 @@ export type EstadoAvisos = {
   porConfirmar?: ReadonlyArray<{ matchId: string; nombre: string }>;
   /** v0.140 — La app no está instalada en este dispositivo (se sabe por una cookie que pone la app instalada). */
   sinInstalar?: boolean;
+  /** v0.141 — Hay una versión con novedades que no ha visto (y cuál). */
+  novedades?: string | null;
 };
 
 /** Los avisos de un jugador, de lo más urgente a lo menos. */
@@ -67,6 +69,8 @@ export function avisosDe(e: EstadoAvisos): Aviso[] {
   if (e.faltaNick) perfil.push({ id: "nick", tipo: "nick", href: "/perfil/editar#limitlessHandle" });
   if (e.faltaOficial) perfil.push({ id: "oficial", tipo: "oficial", href: `/perfil/${e.playerId}#mundial` });
   if (e.cuentaNueva && !e.resetLadder && e.ladderToca) perfil.push({ id: "ladder", tipo: "ladder", href: `/perfil/${e.playerId}#ladder` });
+  // v0.141 — las novedades de la última actualización (a una cuenta nueva no: para ella todo es nuevo).
+  if (e.novedades && !e.cuentaNueva) out.push({ id: `novedades:${e.novedades}`, tipo: "novedades", href: "/novedades", nombre: e.novedades });
   // v0.140 — instalar la app: lo primero de todo en una cuenta nueva.
   if (e.cuentaNueva && e.sinInstalar) out.push({ id: "instalar", tipo: "instalar", href: "/ajustes#app" });
   if (e.cuentaNueva) out.push(...perfil);

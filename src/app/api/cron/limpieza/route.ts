@@ -69,7 +69,8 @@ export async function GET(req: NextRequest) {
   // v0.132 — ANTES de la importación (que es larga): las rondas de los torneos online que aún no las tienen.
   let rondasOnline: { torneos: number; rondas: number; quedan: number } | null = null;
   try {
-    const c = await completarRondasOnline({ max: 6 });
+    // v0.141 — 15 por noche (eran 6): ponerse al día sin pulsar el botón.
+    const c = await completarRondasOnline({ max: 15 });
     rondasOnline = { torneos: c.torneos, rondas: c.rondas, quedan: c.quedan };
   } catch { rondasOnline = null; }
   // v0.138 — el registro de predicciones del modelo de cruces (las rondas de los últimos 3 días).
@@ -88,7 +89,8 @@ export async function GET(req: NextRequest) {
     liga.manana = await auto.avisosTorneoManana();
   } catch { prediccionesNuevas = 0; }
   try {
-    const r = await importarDesdeLimitless({ dias: 2, maxTorneos: 100 });
+    // v0.141 — tres días (eran dos): si una noche falla, la siguiente lo recoge.
+    const r = await importarDesdeLimitless({ dias: 3, maxTorneos: 120 });
     limitless = { mirados: r.mirados, nuevos: r.nuevos, resultados: r.resultados, rondas: r.rondas };
   } catch { limitless = null; }
   // v0.117 — los posts del foro de Discord de los enfrentamientos de esta semana.
@@ -96,6 +98,19 @@ export async function GET(req: NextRequest) {
   if (cinturon === "started" || plazoCinturon || borrados.length || cerrados.length || series?.creados || series?.retirados) {
     revalidatePath("/", "layout");
   }
+  // v0.141 — los eventos oficiales (Regionales, Specials, Internacional): calendario y torneo en borrador, solos.
+  let oficiales: { eventos: number; torneos: number } | null = null;
+  try {
+    const { sincronizarEventosOficiales } = await import("@/lib/eventosOficialesDb");
+    oficiales = await sincronizarEventosOficiales(ahora.toISOString().slice(0, 10));
+  } catch { oficiales = null; }
+  /* v0.141 — lo que hizo esta noche, guardado para enseñarlo en Ajustes: así los
+     botones de «Buscar e importar» y «Completar rondas» quedan para recuperar, no
+     para el día a día. */
+  try {
+    const { guardarAjuste } = await import("@/lib/ajustesExtraDb");
+    await guardarAjuste("cron_ultimo", JSON.stringify({ fecha: ahora.toISOString(), limitless, rondasOnline, series, oficiales }));
+  } catch { /* sin la migración 0037 */ }
   // v0.89 — los borradores cuya fecha ha llegado, a «En curso».
   await abrirTorneosDelDia(ahora.toISOString().slice(0, 10));
   /* v0.95 — la foto diaria de Neon para el panel de uso (Ajustes → Uso). Neon
@@ -114,6 +129,7 @@ export async function GET(req: NextRequest) {
     rondasOnline,
     prediccionesNuevas,
     liga,
+    oficiales,
     usoNeon,
     cinturon,
     plazoCinturon: plazoCinturon?.kind ?? null,

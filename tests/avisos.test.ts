@@ -62,3 +62,8 @@ test("v0.140 — cuenta nueva: lo primero, instalar la app; y los resultados de 
   // Instalada (o cuenta antigua): no sale.
   assert.deepEqual(avisosDe({ ...base, cuentaNueva: false, sinInstalar: true }).map((x) => x.id), []);
 });
+
+test("v0.141 — las novedades salen primero, salvo en una cuenta nueva", () => {
+  assert.deepEqual(avisosDe({ ...base, novedades: "0.141", pendientesLiga: 1 }).map((x) => x.id), ["novedades:0.141", "liga"]);
+  assert.deepEqual(avisosDe({ ...base, novedades: "0.141", cuentaNueva: true }).map((x) => x.id), []);
+});

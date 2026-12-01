@@ -531,7 +531,7 @@ const ES = {
   "x.632d4ca5": "Quitar filtros",
   "x.633ef9e0": "Empezar el torneo",
   "x.63c4669d": "Bricheo raro, la decisión de la ronda, lo que sea",
-  "x.63d55da9": "Importar eventos de Europa",
+  "x.63d55da9": "Sincronizar ahora los eventos de Europa (se hace solo cada noche)",
   "x.63e756e7": "Cómo se calcula todo",
   "x.64d6d377": "Resumen de Tiempos",
   "x.64f94394": "Partidas",
@@ -2983,6 +2983,15 @@ const ES = {
   "v140.live.resumen": "{n} partidas de {yo}: {w}-{l}",
   "v140.live.guardar": "Guardar como sesión de hoy",
   "v140.live.noSoy": "No soy yo",
+  "v141.cron.nunca": "El automático de cada noche todavía no ha pasado.",
+  "v141.cron.cuando": "Automático, {f}:",
+  "v141.cron.limitless": "{t} torneo(s) nuevo(s), {r} resultado(s) y {n} ronda(s). Quedan {q} torneo(s) sin rondas.",
+  "v141.cron.series": "{c} edición(es) nueva(s) en el calendario.",
+  "v141.novedades": "Novedades",
+  "v141.novedadesSub": "Lo que trae cada actualización de PokeArena.",
+  "v141.a.novedades": "Novedades de la v{v}",
+  "v141.a.novedadesB": "Ver qué hay de nuevo",
+  "v141.verNovedades": "Ver las novedades de la última actualización →",
 } as const;
 
 export type I18nKey = keyof typeof ES;
@@ -3488,7 +3497,7 @@ const EN: Record<I18nKey, string> = {
   "x.632d4ca5": "Clear filters",
   "x.633ef9e0": "Start the tournament",
   "x.63c4669d": "Weird brick, the deciding play of the round, anything",
-  "x.63d55da9": "Import European events",
+  "x.63d55da9": "Sync European events now (it runs by itself every night)",
   "x.63e756e7": "How everything is calculated",
   "x.64d6d377": "Time summary",
   "x.64f94394": "Matches",
@@ -5940,6 +5949,15 @@ const EN: Record<I18nKey, string> = {
   "v140.live.resumen": "{n} matches for {yo}: {w}-{l}",
   "v140.live.guardar": "Save as today's session",
   "v140.live.noSoy": "Not me",
+  "v141.cron.nunca": "The nightly automatic run hasn't happened yet.",
+  "v141.cron.cuando": "Automatic, {f}:",
+  "v141.cron.limitless": "{t} new tournament(s), {r} result(s) and {n} round(s). {q} tournament(s) still without rounds.",
+  "v141.cron.series": "{c} new edition(s) on the calendar.",
+  "v141.novedades": "What's new",
+  "v141.novedadesSub": "What each PokeArena update brings.",
+  "v141.a.novedades": "What's new in v{v}",
+  "v141.a.novedadesB": "See what's new",
+  "v141.verNovedades": "See what's new in the latest update →",
 };
 
 const DICT: Record<Lang, Record<I18nKey, string>> = { es: ES, en: EN };
