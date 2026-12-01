@@ -16,6 +16,7 @@ import { AsistenciaBotones } from "@/components/AsistenciaBotones";
 import { FiltroAsistencia as FiltroAsistenciaSelect } from "@/components/FiltroAsistencia";
 import { importEuropeanEvents, importPastedEvents } from "@/actions";
 import { EVENTOS_EUROPA_2027 } from "@/data/eventos-europa";
+import { esIdEventoOficial } from "@/lib/eventosOficiales";
 import {
   claveAsistencia, contarAsistencia, parseFiltroAsistencia, pasaAsistencia, FILTROS_ASISTENCIA,
   type EstadoAsistencia, type FiltroAsistencia,
@@ -62,7 +63,8 @@ export default async function CalendarPage({
   const toursById = new Map(tours.map((t) => [t.id, t]));
   // Agrupado para no reescribir el cuerpo de la pantalla, pero NO es el
   // snapshot: son tres consultas sueltas y se llama distinto por eso.
-  const datos = { events: eventos_, tournaments: tours, competitions: comps, toursById };
+  const datos = { events: eventos_, tournaments: tours, competitions: comps, toursById };
+
   const manager = me ? canManageLeague(me.role) : false;
   /* v0.106 — «Iré / Quizá / No iré»: mis marcas y el filtro (`?asist=`). Sin
      sesión no hay marcas y el filtro no se ofrece. */
@@ -449,12 +451,13 @@ export default async function CalendarPage({
               <div className="card-head"><h2 className="text-lg font-bold">{tr(lng, "x.4566e25f")}</h2></div>
               <div className="p-4">
                 <p className="mb-2 text-sm text-muted">{tr(lng, "v114.cal.europaTexto")}</p>
-                {/* v0.114 — cuántos de la lista ya están, para saber si hace falta pulsar. */}
+                {/* v0.114 / v0.142 — cuántos eventos oficiales ya están en el calendario. */}
                 {(() => {
-                  const ya = datos.events.filter((e) => e.id.startsWith("eu-2027-")).length;
+                  const ya = datos.events.filter((e) => esIdEventoOficial(e.id)).length;
+                  const total = Math.max(EVENTOS_EUROPA_2027.length, ya);
                   return (
                     <p className="mb-3 text-xs font-semibold text-ink-2">
-                      {trf(lng, "v114.cal.europaYa", { n: ya, t: EVENTOS_EUROPA_2027.length })}
+                      {trf(lng, "v114.cal.europaYa", { n: ya, t: total })}
                     </p>
                   );
                 })()}

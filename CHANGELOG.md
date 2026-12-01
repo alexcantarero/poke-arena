@@ -2,6 +2,25 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [0.142.0] — 2026-12-01
+
+**Sin migración ni dependencias nuevas.**
+
+### Mejorado
+
+- **Eventos oficiales recogidos directamente desde `championships.pokemon.com`** (`lib/sources/championships.ts`
+  y `lib/eventosOficiales.ts`):
+  - Consulta el endpoint público `/api/events.json?locale=es-la` (`upcoming` y `completed`) en cada
+    cron nocturno y al pulsar «Sincronizar eventos oficiales ahora» en Calendario.
+  - Trae todos los **Regionales y Special Events de Europa y cercanos** (`europe` y `middleeast`,
+    ej. Johannesburgo) y **todos los Campeonatos Internacionales y Mundiales** sin importar región
+    (EUIC, LAIC, NAIC, etc.).
+  - Conserva los IDs históricos (`eu-2027-*`) y busca coincidencias por fecha y tipo para no
+    duplicar eventos ni torneos ya existentes; `src/data/eventos-europa.ts` queda como respaldo si
+    la web oficial no responde.
+- **Tipografías locales (`next/font/local`)**: fuentes servidas desde `src/app/fonts/` para que los
+  despliegues en Vercel no fallen por respuestas atípicas de Google Fonts.
+
 ## [0.141.0] — 2026-11-30
 
 **Sin migración ni dependencias nuevas.**

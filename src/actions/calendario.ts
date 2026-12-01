@@ -8,7 +8,6 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { asistencias, events, matches, tournamentResults, tournaments } from "@/db/schema";
-import { TEMPORADA_EVENTOS } from "@/data/eventos-europa";
 import { sincronizarEventosOficiales } from "@/lib/eventosOficialesDb";
 import { withFlash } from "@/lib/flash";
 import { camposTorneo, claveDireccion, detallesEvento, parseEventosPegados } from "@/lib/eventosPegados";
@@ -24,32 +23,21 @@ import {
 /* ------------------------------------------------------------- eventos -- */
 
 /**
- * Meter en el calendario los eventos oficiales de Europa.
- *
- * La lista está escrita a mano en `src/data/eventos-europa.ts`, con sus
- * fuentes y con marca en los que no coinciden entre ellas. **No hay ninguna
- * llamada automática a ninguna web**: ni hace falta para diez eventos al año
- * ni sería correcto con las webs de las que salen.
- *
- * Es idempotente: cada evento lleva un id fijo, así que volver a pulsarlo
- * actualiza los que ya están en vez de duplicarlos. Eso permite corregir la
- * lista del fichero y volver a importar sin limpiar nada antes.
- *
- * Lo que NO hace: borrar. Si alguien quitó del calendario un evento que no le
- * interesaba, volver a importar no se lo devuelve a la cara... bueno, sí se
- * lo devuelve, porque el id vuelve a no existir y se inserta. Es el precio de
- * que sea idempotente sin llevar una tabla de «borrados a propósito», y para
- * diez eventos al año compensa.
+ * Sincronizar los eventos oficiales del circuito desde `championships.pokemon.com`
+ * (Regionales y Special Events de Europa y cercanos + todos los Internacionales
+ * y Mundiales), usando `src/data/eventos-europa.ts` como respaldo si la web no
+ * responde. Es idempotente: actualiza los que ya están y no duplica nada.
  */
 export async function importEuropeanEvents() {
   await requireManager();
-  // v0.141 — lo mismo que hace el cron cada noche: calendario al día y torneo en borrador para los próximos.
+  // v0.141 / v0.142 — lo mismo que hace el cron cada noche: calendario al día y torneo en borrador para los próximos.
   const r = await sincronizarEventosOficiales();
   refresh();
+  const origen = r.fuente === "oficial" ? "championships.pokemon.com" : "respaldo local";
   redirect(withFlash(
     "/calendario",
     "ok",
-    `Eventos de Europa ${TEMPORADA_EVENTOS}: ${r.eventos} nuevo(s) en el calendario y ${r.torneos} torneo(s) creado(s). El resto ya estaba.`,
+    `Eventos oficiales (${origen}): ${r.eventos} nuevo(s), ${r.actualizados} actualizado(s) en el calendario y ${r.torneos} torneo(s) creado(s).`,
   ));
 }
 

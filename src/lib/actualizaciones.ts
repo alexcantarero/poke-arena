@@ -13,6 +13,15 @@ export type Novedad = { version: string; fecha: string; titulo: string; puntos: 
 
 export const NOVEDADES: Novedad[] = [
   {
+    version: "0.142",
+    fecha: "2026-12-01",
+    titulo: "Eventos oficiales directos de Play! Pokémon",
+    puntos: [
+      "Regionales y Special Events de Europa y cercanos (Oriente Medio y Sudáfrica), más TODOS los Internacionales y Mundiales, recogidos automáticamente desde championships.pokemon.com.",
+      "El cron nocturno y el botón del Calendario actualizan fechas, enlaces y torneos en borrador sin duplicar los que ya existían.",
+    ],
+  },
+  {
     version: "0.141",
     fecha: "2026-11-30",
     titulo: "Notificaciones, la app en el móvil y la liga que funciona sola",
