@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Saira_Condensed } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { getLang } from "@/lib/lang";
 import { tr } from "@/lib/i18n";
@@ -8,18 +8,35 @@ import { estacionDe } from "@/lib/estacion";
 import { CapturaInstalacion } from "@/components/Instalacion";
 import { ServiceWorker } from "@/components/ServiceWorker";
 
-/* v0.20 — tipografías con `next/font`: se descargan al compilar y se sirven
-   desde el propio dominio. Antes era una hoja de Google Fonts que BLOQUEABA
-   el primer pintado (en 4G, medio segundo con la pantalla en blanco) y un
-   salto de letra al llegar. Ahora hay `size-adjust` automático: sin salto. */
-const saira = Saira_Condensed({
-  subsets: ["latin"], weight: ["500", "600", "700", "800"], display: "swap", variable: "--font-saira",
+/* v0.20 / v0.141 — tipografías con `next/font/local`: se sirven desde el propio
+   dominio con `size-adjust` automático, sin bloqueo al primer pintado y sin
+   depender de Google Fonts en el build de Vercel (evita fallos de `next/font/google`
+   cuando la API devuelve URLs sin extensión). */
+const saira = localFont({
+  src: [
+    { path: "./fonts/saira-condensed-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/saira-condensed-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/saira-condensed-700.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/saira-condensed-800.woff2", weight: "800", style: "normal" },
+  ],
+  display: "swap",
+  variable: "--font-saira",
 });
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"], weight: ["400", "500", "600", "700"], display: "swap", variable: "--font-plex-sans",
+const plexSans = localFont({
+  src: "./fonts/ibm-plex-sans-latin.woff2",
+  weight: "400 700",
+  style: "normal",
+  display: "swap",
+  variable: "--font-plex-sans",
 });
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"], weight: ["400", "500", "600"], display: "swap", variable: "--font-plex-mono",
+const plexMono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-600.woff2", weight: "600", style: "normal" },
+  ],
+  display: "swap",
+  variable: "--font-plex-mono",
 });
 
 export const metadata: Metadata = {
