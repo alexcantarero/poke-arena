@@ -5,7 +5,7 @@ import { VerMas } from "@/components/VerMas";
 import { PlanMundial } from "@/components/PlanMundial";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { loadSnapshot, playerCp, usoDeJugador } from "@/lib/data";
+import { loadCpOficial, loadSnapshot, playerCp, usoDeJugador } from "@/lib/data";
 import { readSession } from "@/lib/auth";
 import {
   archetypeStats, headToHead, isPlayed, playerMatchups, playerRecord, porRecientes,
@@ -121,6 +121,7 @@ export default async function ProfilePage({
   const rivals = headToHead(all, id);
   const decks = snap.decks.filter((d) => d.playerId === id);
   const cp = playerCp(snap, id);
+  const cpOficial = await loadCpOficial(id, cp.season);
   const cpTable = getSeason(cp.season);
   const myTours = snap.tournaments.filter((t) => t.results.some((r) => r.playerId === id));
   const favArch = player.favoriteArchetypeId ? snap.archById.get(player.favoriteArchetypeId) : undefined;
@@ -382,8 +383,13 @@ export default async function ProfilePage({
         )}
         <Link href="#cp-desglose" className="block rounded-xl transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           aria-label={tr(lng, "perfil.cpIr")}>
-          <Kpi label={`CP ${cp.season}`} value={cp.total}
-            note={`${cpTable.confirmed ? `${myTours.length} torneos` : tr(lng, "x.b200b9ed")} · ${tr(lng, "perfil.cpIr")}`} />
+          <Kpi label={`CP ${cp.season}`} value={cpOficial?.cp ?? cp.total}
+            note={cpOficial
+              ? trf(lng, "v143.cpKpiNota", {
+                app: cp.total,
+                zona: tr(lng, cpOficial.sourceZone === "es" ? "zone.spain" : "zone.europe"),
+              })
+              : `${cpTable.confirmed ? `${myTours.length} torneos` : tr(lng, "x.b200b9ed")} · ${tr(lng, "perfil.cpIr")}`} />
         </Link>
         {/* v0.17 — puesto en los leaderboards oficiales, junto a los CP. */}
         <Kpi label={`Top ${tr(lang, "zone.spain")}`}
@@ -569,7 +575,7 @@ export default async function ProfilePage({
 
       {/* --------------------------- Championship Points --------------------------- */}
       <div data-paso="perfilGuia-5">
-        {cp.rows.length > 0 && <CpBreakdown cp={cp} />}
+        {(cp.rows.length > 0 || cpOficial) && <CpBreakdown cp={cp} cpOficial={cpOficial} />}
         <PlanMundial cp={cp} torneos={snap.tournaments.map((t) => ({ kind: t.kind, puestos: t.results.map((r) => r.placement) }))} />
       </div>
 

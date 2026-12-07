@@ -37,7 +37,8 @@ import { ConversionTable, type ConvRow } from "@/components/ConversionTable";
 import { byArchetype, byPlayer, overTime, type PlacementRow } from "@/lib/tournamentStats";
 import { tr, trf } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
-import { dificultades, sesionesLivePorMazo } from "@/lib/mazosExtraDb";
+import { dificultades, partidasLive, sesionesLivePorMazo } from "@/lib/mazosExtraDb";
+import { crucesLive } from "@/lib/livePartidas";
 import { DIFICULTAD, type NivelDificultad } from "@/lib/dificultad";
 import { liveConPeso } from "@/lib/ladderPeso";
 
@@ -189,7 +190,11 @@ export default async function StatsPage({
   const fts = firstTurnSeriesStats(rows);
   const shapes = seriesShapes(rows);
   const months = activityByMonth(rows);
-  const matrix = matchupMatrix(rows, snap.archIndex, 1, snap.archById, agrupar ? agr.raiz : undefined);
+  /* v0.143 — las partidas del PTCG Live importadas una a una entran en la
+     matriz (con los filtros de fecha, jugador y arquetipo; con torneo, liga o
+     ronda concretos, no). Con la fuente «PTCG Live», la matriz es solo eso. */
+  const cruces = conLocal ? crucesLive(await partidasLive(), filter) : [];
+  const matrix = matchupMatrix(fuente === "live" ? [] : rows, snap.archIndex, 1, snap.archById, agrupar ? agr.raiz : undefined, cruces);
   const matrixArchById = new Map(snap.archById);
   if (agrupar) {
     for (const id of matrix.ids) {
@@ -611,12 +616,15 @@ export default async function StatsPage({
         </section>
       )}
 
-      {fuente !== "live" && (
+      {(fuente !== "live" || matrix.ids.length > 0) && (
         <section id="matriz" className="card mt-4 scroll-mt-20 overflow-hidden">
           <div className="card-head">
             <h2 className="text-lg font-bold">{tr(lng, "x.f0c24bc6")}</h2>
             <span className="text-xs text-muted">{tr(lng, "x.41b20a92")}</span>
           </div>
+          {cruces.length > 0 && (
+            <p className="px-4 pt-3 text-xs text-muted">{trf(lng, fuente === "live" ? "v143.matriz.soloLive" : "v143.matriz.conLive", { n: cruces.length })}</p>
+          )}
           <div className="p-4">
             <Matrix data={matrix} byId={matrixArchById} hrefCelda={hrefCruceArq} activo={cruceArq} />
             <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">

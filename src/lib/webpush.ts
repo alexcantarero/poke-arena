@@ -72,7 +72,11 @@ export function vapidValida(publica: string | undefined): boolean {
 }
 
 export type Suscripcion = { endpoint: string; p256dh: string; auth: string };
-export type Aviso = { titulo: string; cuerpo: string; url: string; etiqueta?: string };
+export type Aviso = {
+  titulo: string; cuerpo: string; url: string; etiqueta?: string;
+  /** v0.144 — botones de la notificación (Android/Chrome; donde no hay, se abre `url`). */
+  acciones?: Array<{ accion: string; titulo: string; url: string }>;
+};
 
 /**
  * Manda un aviso a una suscripción. Devuelve el código HTTP (201 = enviado;

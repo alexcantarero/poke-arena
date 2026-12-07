@@ -39,6 +39,7 @@ import { cargarPendientesDe, currentPlayer, estadoTutoriales, loadConfig, region
 import { avisosDe, esCuentaNueva } from "@/lib/avisos";
 import { nombreOficialDe } from "@/lib/nombreOficialDb";
 import { confirmacionesPendientes } from "@/lib/ligaAutoDb";
+import { rondasPorConfirmar } from "@/lib/rondasPorOtroDb";
 import { hayNovedades, VERSION_NOVEDADES } from "@/lib/actualizaciones";
 import { avisarNovedades } from "@/lib/novedadesDb";
 import { after } from "next/server";
@@ -69,7 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
      tira. El título del perfil, que es lo único caro, va aparte y no bloquea
      (`TituloBarra`, en un <Suspense>). */
   const pid = session.playerId;
-  const [me, cfg, lang, jar, tutoriales, misPendientes, conteoUso, avisoLiga, sinResultado, miNombreOficial, proximos, regionalNuevo, porConfirmar] = await Promise.all([
+  const [me, cfg, lang, jar, tutoriales, misPendientes, conteoUso, avisoLiga, sinResultado, miNombreOficial, proximos, regionalNuevo, porConfirmar, rondasOtro] = await Promise.all([
     currentPlayer(), loadConfig(), getLang(), cookies(),
     estadoTutoriales(pid), // v0.60 y v0.61, en una consulta
     cargarPendientesDe(pid), // v0.54 — mis partidas sin resultado: el número del menú.
@@ -79,6 +80,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     nombreOficialDe(pid), // v0.135 — para el aviso de completar el perfil
     torneosProximosDe(pid), regionalReciente(), // v0.136 — torneo al que vas y Regional nuevo
     confirmacionesPendientes(pid), // v0.140 — resultados de liga por confirmar
+    rondasPorConfirmar(pid), // v0.144 — rondas de torneo que te apuntó otro
   ]);
   // v0.48 — el botón de idioma solo sale donde el inglés está disponible.
   const conIngles = inglesDisponible();
@@ -98,7 +100,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     inscripcion: avisoLiga, faltaNick: !(me.limitlessHandle ?? "").trim(),
     faltaOficial: !miNombreOficial, cuentaNueva: esCuentaNueva(me.joined, ahoraMs),
     torneosProximos: proximos, regionalNuevo,
-    porConfirmar, sinInstalar: jar.get("arena-app")?.value !== "1",
+    porConfirmar, rondasPorConfirmar: rondasOtro, sinInstalar: jar.get("arena-app")?.value !== "1",
     novedades: hayNovedades(jar.get("arena-novedades")?.value) ? VERSION_NOVEDADES : null,
   }).length;
   // v0.141 — tras desplegar una versión con novedades, el push a todos (una vez; después de responder).

@@ -13,7 +13,7 @@
    sigue descartada. Esto es dentro de la web.
    ========================================================================= */
 
-export type TipoAviso = "resultado" | "liga" | "reset" | "ladder" | "inscripcion" | "nick" | "oficial" | "torneo" | "regional" | "confirmar" | "instalar" | "novedades";
+export type TipoAviso = "resultado" | "liga" | "reset" | "ladder" | "inscripcion" | "nick" | "oficial" | "torneo" | "regional" | "confirmar" | "instalar" | "novedades" | "rondaOtro";
 
 export type Aviso = {
   id: string;
@@ -53,6 +53,8 @@ export type EstadoAvisos = {
   regionalNuevo?: { nombre: string; fecha: string } | null;
   /** v0.140 — Resultados de liga que tu rival ha apuntado y te toca confirmar. */
   porConfirmar?: ReadonlyArray<{ matchId: string; nombre: string }>;
+  /** v0.144 — Rondas de torneo que te ha apuntado otro del grupo y te toca confirmar. */
+  rondasPorConfirmar?: ReadonlyArray<{ matchId: string; nombre: string; ronda: number; torneoId: string; torneo: string }>;
   /** v0.140 — La app no está instalada en este dispositivo (se sabe por una cookie que pone la app instalada). */
   sinInstalar?: boolean;
   /** v0.141 — Hay una versión con novedades que no ha visto (y cuál). */
@@ -76,6 +78,8 @@ export function avisosDe(e: EstadoAvisos): Aviso[] {
   if (e.cuentaNueva) out.push(...perfil);
   // v0.140 — confirmar los resultados de liga que ha apuntado tu rival.
   for (const c of e.porConfirmar ?? []) out.push({ id: `confirmar:${c.matchId}`, tipo: "confirmar", href: "/avisos", nombre: c.nombre });
+  // v0.144 — y las rondas de torneo que te ha apuntado alguien del grupo.
+  for (const c of e.rondasPorConfirmar ?? []) out.push({ id: `rondaOtro:${c.matchId}`, tipo: "rondaOtro", href: `/torneos/${c.torneoId}/modo`, nombre: c.nombre, n: c.ronda, fecha: c.torneo });
   // Lo que se olvida y luego no hay quien lo recuerde: el resultado de un torneo. Del más reciente al más antiguo.
   for (const t of [...e.torneosSinResultado].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5)) {
     out.push({ id: `resultado:${t.id}`, tipo: "resultado", href: `/torneos/${t.id}`, nombre: t.nombre, fecha: t.fecha });

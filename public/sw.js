@@ -144,13 +144,16 @@ self.addEventListener("push", (e) => {
     icon: "/icon-192.png",
     badge: "/icon-192.png",
     tag: d.etiqueta || undefined,
-    data: { url: d.url || "/avisos" },
+    // v0.144 — botones (Gané / Perdí / Empate…): cada uno abre su dirección.
+    actions: Array.isArray(d.acciones) ? d.acciones.slice(0, 3).map((a) => ({ action: a.accion, title: a.titulo })) : [],
+    data: { url: d.url || "/avisos", acciones: Array.isArray(d.acciones) ? Object.fromEntries(d.acciones.map((a) => [a.accion, a.url])) : {} },
   }));
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "/avisos", self.location.origin).href;
+  const datos = e.notification.data || {};
+  const url = new URL((e.action && datos.acciones && datos.acciones[e.action]) || datos.url || "/avisos", self.location.origin).href;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((ventanas) => {
     for (const v of ventanas) {
       if (v.url.startsWith(self.location.origin) && "focus" in v) { v.navigate(url); return v.focus(); }

@@ -58,6 +58,9 @@ export const ESQUEMA_ESPERADO: readonly Requisito[] = [
   { tabla: "predicciones", columna: "p", migracion: "drizzle/0039_v0_138_0.sql", version: "0.138" },
   { tabla: "push_suscripciones", columna: "auth", migracion: "drizzle/0040_v0_140_0.sql", version: "0.140" },
   { tabla: "confirmaciones_liga", columna: "estado", migracion: "drizzle/0040_v0_140_0.sql", version: "0.140" },
+  { tabla: "live_partidas", columna: "huella", migracion: "drizzle/0041_v0_143_0.sql", version: "0.143" },
+  { tabla: "rondas_por_otro", columna: "estado", migracion: "drizzle/0042_v0_144_0.sql", version: "0.144" },
+  { tabla: "player_official_cp", columna: "cp", migracion: "drizzle/0043_v0_145_1.sql", version: "0.145.1" },
 ];
 
 /**

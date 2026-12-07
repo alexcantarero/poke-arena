@@ -5,19 +5,21 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { asistencias, deckFavorites, decks, invites, ladderEntries, matches, passwordResets, playerFavorites, playerNombresOficiales, players, settings, tournamentResults } from "@/db/schema";
+import { asistencias, deckFavorites, decks, invites, ladderEntries, matches, passwordResets, playerFavorites, playerNombresOficiales, playerOfficialCp, players, settings, tournamentResults, tournaments } from "@/db/schema";
 import { cuentaAnonima } from "@/lib/legal";
 import { guardarAjuste, REGISTRO_LIBRE, registroLibre } from "@/lib/ajustesExtraDb";
 import { LANG_COOKIE, asLang } from "@/lib/i18n";
 import { hashResetToken, clearSession, DUMMY_HASH, emailProblem, hashPassword, INVITE_MESSAGES, isOwner, newInviteToken, normalizeEmail, passwordProblem, verifyPassword, writeSession } from "@/lib/auth";
 import { newId, todayISO } from "@/lib/format";
+import { availableSeasons, awardsCp, computeCp, cpKindOf, seasonOfDate, type CpResultInput } from "@/lib/cp";
+import { enviarA } from "@/lib/pushDb";
 import { pokeSlug } from "@/lib/pokemon";
 import { withFlash } from "@/lib/flash";
 import type { FormState } from "@/lib/types";
 import {
-  str, int, bool, pick, refresh, safeBack, requireActor, requireManager, owns, ownerCount, loginSchema, PALETTE, confirmed, puestoDe,
+  str, int, maybeInt, bool, pick, refresh, safeBack, requireActor, requireManager, owns, ownerCount, loginSchema, PALETTE, confirmed, puestoDe,
   msj,
 } from "./_comun";
 import { anadirVisto } from "@/lib/tutorialesPagina";
@@ -534,39 +536,113 @@ export async function setZoneRanks(fd: FormData) {
 }
 
 /**
- * v0.124 — Los puestos de la clasificación oficial PEGADA por un organizador.
+ * v0.143 — Puestos y CP oficiales de la clasificación PEGADA por un organizador.
  *
  * El texto se analiza en su navegador (`lib/leaderboard.ts`); aquí solo llega
- * la zona y, de la gente del grupo, jugador y puesto. Nada de terceros. Quien
- * no salía en lo pegado no viene y se queda como estaba.
+ * la zona y, de la gente del grupo, jugador, puesto y CP. Nada de terceros.
+ * Quien no salía en lo pegado no viene y se queda como estaba.
  */
 export async function guardarPuestosOficiales(fd: FormData) {
   await requireManager();
   const zona = str(fd, "zona") === "es" ? "es" : str(fd, "zona") === "eu" ? "eu" : null;
-  let filas: Array<{ id: string; puesto: number }> = [];
+  const temporada = maybeInt(fd, "temporada", 2000, 2100);
+  let filas: Array<{ id: string; puesto: number; cp: number }> = [];
   try {
     const bruto: unknown = JSON.parse(str(fd, "puestos") || "[]");
     if (Array.isArray(bruto)) {
       filas = bruto
-        .map((x) => ({ id: String((x as { id?: unknown })?.id ?? ""), puesto: Number((x as { puesto?: unknown })?.puesto) }))
-        .filter((x) => x.id.length > 0 && x.id.length <= 64 && Number.isInteger(x.puesto) && x.puesto >= 1 && x.puesto <= 100000)
+        .map((x) => ({
+          id: String((x as { id?: unknown })?.id ?? ""),
+          puesto: Number((x as { puesto?: unknown })?.puesto),
+          cp: Number((x as { cp?: unknown })?.cp),
+        }))
+        .filter((x) => x.id.length > 0 && x.id.length <= 64
+          && Number.isInteger(x.puesto) && x.puesto >= 1 && x.puesto <= 100000
+          && Number.isInteger(x.cp) && x.cp >= 0 && x.cp <= 100000)
         .slice(0, 500);
     }
   } catch { /* JSON roto: se trata como vacío */ }
-  if (!zona || !filas.length) redirect(withFlash("/ranking#mundial", "error", await msj("v124.lbNada")));
+  if (!zona || !temporada || !availableSeasons().includes(temporada) || !filas.length) {
+    redirect(withFlash("/ranking#mundial", "error", await msj("v124.lbNada")));
+  }
 
-  const existentes = new Set((await db.select({ id: players.id }).from(players)).map((p) => p.id));
+  const ids = [...new Set(filas.map((f) => f.id))];
+  const existentes = new Set((await db.select({ id: players.id }).from(players).where(inArray(players.id, ids))).map((p) => p.id));
+  filas = filas.filter((f) => existentes.has(f.id));
+  if (!filas.length) redirect(withFlash("/ranking#mundial", "error", await msj("v124.lbNada")));
+
+  const registros = await db.select({
+    playerId: tournamentResults.playerId,
+    kind: tournaments.kind,
+    scope: tournaments.scope,
+    date: tournaments.date,
+    season: tournaments.season,
+    placement: tournamentResults.placement,
+    playerCount: tournaments.playerCount,
+    cpEarned: tournamentResults.cpEarned,
+    cpManual: tournamentResults.cpManual,
+    tournamentName: tournaments.name,
+  }).from(tournamentResults)
+    .innerJoin(tournaments, eq(tournamentResults.tournamentId, tournaments.id))
+    .where(inArray(tournamentResults.playerId, ids));
+  const entradasPorJugador = new Map<string, CpResultInput[]>();
+  for (const r of registros) {
+    if ((r.season ?? seasonOfDate(r.date)) !== temporada) continue;
+    const kind = cpKindOf({ kind: r.kind, scope: r.scope });
+    if (!awardsCp(temporada, kind)) continue;
+    const filasJugador = entradasPorJugador.get(r.playerId) ?? [];
+    filasJugador.push({
+      id: `${r.playerId}:${r.date}:${r.kind}`,
+      kind,
+      date: r.date,
+      placement: r.placement,
+      playerCount: r.playerCount,
+      cpEarned: r.cpEarned,
+      cpManual: r.cpManual,
+      tournamentName: r.tournamentName,
+    });
+    entradasPorJugador.set(r.playerId, filasJugador);
+  }
+
   const ahora = new Date();
   let n = 0;
+  const diferencias: Array<{ id: string; oficial: number; app: number }> = [];
   for (const f of filas) {
-    if (!existentes.has(f.id)) continue;
+    const app = computeCp(temporada, entradasPorJugador.get(f.id) ?? []).total;
     await db.update(players)
       .set(zona === "es" ? { rankSpain: f.puesto, rankZoneUpdatedAt: ahora } : { rankEurope: f.puesto, rankZoneUpdatedAt: ahora })
       .where(eq(players.id, f.id));
+    await db.insert(playerOfficialCp).values({
+      playerId: f.id,
+      season: temporada,
+      cp: f.cp,
+      sourceZone: zona,
+      updatedAt: ahora,
+    }).onConflictDoUpdate({
+      target: [playerOfficialCp.playerId, playerOfficialCp.season],
+      set: { cp: f.cp, sourceZone: zona, updatedAt: ahora },
+    });
+    if (f.cp !== app) diferencias.push({ id: f.id, oficial: f.cp, app });
     n++;
   }
   refresh();
-  redirect(withFlash("/ranking#mundial", "ok", `${zona === "es" ? "España" : "Europa"}: ${n} puesto(s) actualizado(s).`));
+  const avisosPush = await Promise.all(diferencias.map((d) => enviarA(
+    [d.id],
+    {
+      titulo: "Diferencia en tus Championship Points",
+      cuerpo: `La clasificación oficial muestra ${d.oficial} CP y PokeArena calcula ${d.app} CP en la temporada ${temporada}. Revisa tus resultados.`,
+      url: `/perfil/${encodeURIComponent(d.id)}#cp`,
+      etiqueta: "cp-discrepancia",
+    },
+    `cp-discrepancia:${temporada}:${d.oficial}:${d.app}`,
+  )));
+  const enviados = avisosPush.reduce((total, cantidad) => total + cantidad, 0);
+  redirect(withFlash("/ranking#mundial", "ok", await msj("v143.tablaGuardada", {
+    zona: zona === "es" ? "España" : "Europa",
+    n,
+    d: diferencias.length,
+    p: enviados,
+  })));
 }
 
 /* ================================================================ v0.25 -- */

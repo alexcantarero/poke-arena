@@ -24,7 +24,19 @@ export type PartidaLive = {
   primero: string | null;
   /** Pokémon que se le vieron a cada jugador (nombres tal cual, sin código de expansión). */
   pokemon: Record<string, string[]>;
+  /** v0.143 — una huella del texto de la partida: pegar dos veces el mismo registro no la cuenta dos veces. */
+  huella: string;
 };
+
+/** v0.143 — FNV-1a de 32 bits, dos pasadas con semillas distintas (16 hex). No es criptográfico: solo para no repetir. */
+export function huellaDe(texto: string): string {
+  const fnv = (semilla: number) => {
+    let h = semilla >>> 0;
+    for (let i = 0; i < texto.length; i++) { h ^= texto.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, "0");
+  };
+  return fnv(0x811c9dc5) + fnv(0x01234567);
+}
 
 const limpiar = (s: string) => s.replace(/^\(\w+_\w+\)\s*/, "").replace(/\s*\(\w+_\w+\)\s*/g, " ").trim();
 
@@ -71,7 +83,7 @@ export function leerPartida(lineas: readonly string[]): PartidaLive | null {
     else if ((m = /^(.+?) drew (.+?) and played it to the (?:Active Spot|Bench)/i.exec(l)) && de(m[1])) ver(m[1], m[2]);
     else if ((m = /^(.+?)'s (.+?) evolved into (.+?)(?: on the Bench| in the Active Spot)?\.?$/i.exec(l)) && de(m[1])) { ver(m[1], m[2]); ver(m[1], m[3]); }
   }
-  return { jugadores: [a, b], ganador, primero, pokemon };
+  return { jugadores: [a, b], ganador, primero, pokemon, huella: huellaDe(lineas.join("\n")) };
 }
 
 export function leerRegistros(texto: string): PartidaLive[] {

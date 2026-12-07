@@ -2,7 +2,89 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
-## [0.142.0] — 2026-12-01
+## [0.145.1] — 2026-12-07
+
+**Con migración 0043** (`player_official_cp`). No se aplicará automáticamente a ninguna base.
+
+### Corregido
+
+- Se completa el guardado y la lectura de los Championship Points oficiales importados: tabla
+  Drizzle, consultas, tipos y traducciones ES/EN que faltaban en la v0.143.
+- El verificador de esquema identifica la migración correcta para las tablas de las v0.143,
+  v0.144 y v0.145.1; se reemplaza el test que esperaba CP oficiales en la migración 0041,
+  aunque esa migración solo crea `live_partidas`.
+- `db:migrar` incluye la migración 0043.
+
+## [0.145.0] — 2026-12-02
+
+**Sin migración nueva** (necesita la 0037 de `ajustes_extra`, que ya tenéis). Incluye la v0.143 y
+la v0.144: el paquete se aplica directamente sobre la v0.142.
+
+### Cambiado
+
+- **CLAUDE.md §15**: fuera la prohibición de consultar RK9.gg y pokemon.com (decisión de Ibai:
+  la app es privada). Quedan normas de buena educación: pocas peticiones, que nada se rompa si
+  la fuente falla y nunca nombres de gente de fuera de la liga.
+
+### Añadido
+
+- **Importar un Regional desde Limitless Labs con un enlace.** En la ficha de un evento grande,
+  «Importar desde Limitless Labs»: con el enlace del evento, la app lee la clasificación y, para
+  cada uno del grupo que esté en el torneo (dijo «Iré», o ya tiene resultado o rondas), lo busca
+  por su nombre de Play! Pokémon («Nombre I.» en Labs, desempatando por país) y le guarda puesto,
+  récord, mazo y todas sus rondas con el mazo del rival. Con el enlace de una página de jugador,
+  solo esa persona. Lo apuntado a mano no se toca. El enlace queda guardado y el cron vuelve a
+  mirar cada noche hasta una semana después del evento. `lib/labsDb.ts`, lectores puros en
+  `lib/pegarLabs.ts` (`enlaceLabs`, `leerJugadorLabs`, `leerClasificacionLabs`,
+  `casarJugadorLabs`).
+
+
+**Con migración 0042** (`rondas_por_otro`, tabla nueva). Sin dependencias nuevas. Incluye la
+v0.143 (migración 0041): este paquete se puede aplicar directamente sobre la v0.142.
+
+### Añadido
+
+- **Pegar las rondas desde Limitless Labs.** En la ficha del torneo, «Pegar las rondas desde
+  Limitless Labs»: copias la tabla de tu página de jugador en Labs y salen todas las rondas con
+  su resultado y el mazo del rival (sacado de las imágenes de Pokémon del HTML copiado, y
+  corregible). Se guardan de una vez; las ya apuntadas no se tocan. La app no entra en Labs:
+  se analiza en el navegador lo que tú pegas, y los nombres de los rivales no se guardan.
+  `lib/pegarLabs.ts`, `components/PegarLabs.tsx`, acción `guardarRondasPegadas`.
+- **Apuntar la ronda de otro del grupo.** Si los dos estáis en el torneo (en curso), puedes
+  apuntarle la ronda siguiente a un compañero; se guarda al momento y a él le llega un push y un
+  aviso para confirmarla o corregirla. Sin respuesta en 3 días, se da por buena. Nunca se pisa
+  una ronda que ya tenga. `lib/rondaPorOtro.ts`, `lib/rondasPorOtroDb.ts`.
+- **El mazo de tu último torneo, ya elegido**: en la primera ronda (ficha y modo torneo) y en el
+  resultado final, si este torneo aún no tiene mazo.
+- **Mazos rivales más vistos a un toque** también en el formulario de ronda de la ficha (ya
+  estaban en el modo torneo).
+- **«Ronda N: apunta tu resultado» con botones Gané / Perdí / Empate**: abren el modo torneo con
+  el resultado ya marcado; solo falta tocar el mazo del rival.
+
+
+**Con migración 0041** (`live_partidas`, tabla nueva). Sin dependencias nuevas. Sin migrar, todo
+funciona como en la v0.142: la importación del Live guarda solo la sesión.
+
+### Añadido
+
+- **Las partidas del PTCG Live, en la matriz de emparejamientos.** Al pegar los registros de
+  batalla se guarda cada partida con tu arquetipo, el del rival (el adivinado o el que elijas en
+  la lista: ahora se puede corregir), el resultado, si empezaste, la fecha y el rango del ladder.
+  Del rival **solo** se guarda el mazo, nunca su nick. Pegar dos veces el mismo registro no cuenta
+  doble (huella de cada partida). La matriz de Estadísticas las suma con los filtros de fechas,
+  jugador y arquetipo (no con torneo, liga o ronda concretos); con la fuente «PTCG Live», la
+  matriz es solo eso. `lib/livePartidas.ts`, `matchupMatrix(…, extra)`.
+- **Informe del grupo tras un Regional** (y Special, Internacional o Mundial): récord, puesto y
+  mazo de todos los del grupo que fueron, los cruces de todos contra cada mazo, el mejor cruce,
+  la bestia negra, la mejor racha y quién pasó al Día 2, en una imagen 1080×1350. El cron la manda
+  sola al canal de resultados de Discord entre 2 y 7 días después del evento (una vez), subida
+  como adjunto: no hace falta ninguna ruta pública. En el torneo: verla, compartirla y, si
+  organizas, «Enviar a Discord». `lib/informeGrupo.ts`, `lib/informeGrupoDb.ts`,
+  `lib/informeGrupoImagen.tsx`, ruta `/torneos/[id]/informe-grupo`.
+- **Ranking de Forma de la semana**, los lunes: quién ha subido más (Forma de hoy contra la de
+  hace 7 días, con el Elo, las partidas y el rango del ladder de cada día), al canal de la liga de
+  Discord, y un push a cada uno con su cambio y su puesto. `lib/formaSemanal.ts`.
+
 
 **Sin migración ni dependencias nuevas.**
 

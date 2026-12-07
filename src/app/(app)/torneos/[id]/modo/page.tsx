@@ -73,6 +73,9 @@ export default async function ModoTorneoPage({ params }: { params: Promise<{ id:
   const misMazos: OpcionMazo[] = d.mazos.filter((m) => m.playerId === me.id && !m.retired)
     .map((m) => ({ valor: m.id, nombre: m.name, color: "", sprite: "" }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  // v0.144 — el mazo de tu último torneo, si sigue en la lista.
+  const sugeridoRaw = d.ultimoMazo?.deckId ?? (d.ultimoMazo?.archetypeId ? `${ARCHETYPE_PREFIX}${d.ultimoMazo.archetypeId}` : "");
+  const sugerido = [...misMazos, ...arquetipos].some((o) => o.valor === sugeridoRaw) ? sugeridoRaw : "";
   const frecuentes = d.masVistos.filter((a) => arqPorId.has(a)).map((a) => `${ARCHETYPE_PREFIX}${a}`);
 
   const estado = asStatus(t.status);
@@ -94,6 +97,7 @@ export default async function ModoTorneoPage({ params }: { params: Promise<{ id:
         torneoId={t.id} playerId={me.id} abierto={estado === "open"} dropped={Boolean(d.miResultado?.dropped)}
         tope={tope} rondas={rondas} mazoFijado={fijado} bestOfPorRonda={bestOfPorRonda}
         arquetipos={arquetipos} misMazos={misMazos} frecuentes={frecuentes}
+        mazoSugerido={sugerido}
         buildId={process.env.NEXT_PUBLIC_BUILD_ID ?? "dev"}
       />
     </div>

@@ -1,7 +1,8 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { deckDificultad, liveSesiones } from "@/db/schema";
+import { deckDificultad, livePartidas, liveSesiones } from "@/db/schema";
+import type { PartidaLiveGuardada } from "@/lib/livePartidas";
 import { resumenDificultad, type ResumenDificultad } from "@/lib/dificultad";
 import type { SesionLive } from "@/lib/ladderPeso";
 
@@ -56,5 +57,28 @@ export async function sesionesDeMazo(deckId: string) {
     return await db.select().from(liveSesiones).where(eq(liveSesiones.deckId, deckId)).orderBy(sql`${liveSesiones.hasta} desc`);
   } catch {
     return [];
+  }
+}
+
+/** v0.143 — Todas las partidas del Live guardadas una a una (para la matriz). Sin la migración 0041, ninguna. */
+export async function partidasLive(): Promise<PartidaLiveGuardada[]> {
+  try {
+    const filas = await db.select({
+      playerId: livePartidas.playerId, fecha: livePartidas.fecha, archetypeId: livePartidas.archetypeId,
+      rivalArchetypeId: livePartidas.rivalArchetypeId, resultado: livePartidas.resultado, empece: livePartidas.empece, rango: livePartidas.rango,
+    }).from(livePartidas);
+    return filas.map((f) => ({ ...f, fecha: String(f.fecha).slice(0, 10), resultado: f.resultado === "w" ? "w" as const : "l" as const }));
+  } catch {
+    return [];
+  }
+}
+
+/** v0.143 — Las huellas de las partidas del Live ya guardadas de un jugador (null si falta la migración 0041). */
+export async function huellasLive(playerId: string): Promise<Set<string> | null> {
+  try {
+    const filas = await db.select({ h: livePartidas.huella }).from(livePartidas).where(eq(livePartidas.playerId, playerId));
+    return new Set(filas.map((x) => x.h));
+  } catch {
+    return null;
   }
 }

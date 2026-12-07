@@ -39,6 +39,17 @@ import { num } from "@/lib/format";
 import { marcadoresDe } from "@/lib/marcador";
 import { resultadoRapido } from "@/actions/partidas";
 import { direccionDe } from "@/lib/torneoDireccionDb";
+import { TIPOS_GRANDES } from "@/lib/informeGrupo";
+import { datosInformeGrupo } from "@/lib/informeGrupoDb";
+import { hayRondasPorOtro } from "@/lib/rondasPorOtroDb";
+import { PegarLabs } from "@/components/PegarLabs";
+import { enlaceLabsDe } from "@/lib/labsDb";
+import { importarDesdeLabs } from "@/actions/torneos";
+
+/* v0.145 — importar un evento de Labs trae una página por jugador (con pausa):
+   hasta un minuto, como Ajustes. */
+export const maxDuration = 60;
+import { enviarInformeGrupo } from "@/actions/torneos";
 
 /* =========================================================================
    La ficha del torneo, que es donde se hace el trabajo.
@@ -155,6 +166,28 @@ export default async function TournamentPage({
     deckId: string | null;
     archetypeId: string | null;
   }) => r?.deckId ?? (r?.archetypeId ? archetypeValue(r.archetypeId) : null);
+  /* v0.144 — los mazos rivales más vistos en las rondas de torneo de los últimos
+     60 días (del grupo): chips de un toque en el formulario de ronda. */
+  const frecuentes = (() => {
+    const desde = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
+    const n = new Map<string, number>();
+    for (const m of snap.matches) {
+      if (!m.tournamentId || !m.opponentArchetypeId || String(m.date) < desde) continue;
+      n.set(m.opponentArchetypeId, (n.get(m.opponentArchetypeId) ?? 0) + 1);
+    }
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => archetypeValue(id));
+  })();
+  /* v0.144 — el mazo de tu último torneo (anterior a este): sale ya elegido. */
+  const ultimoMazoDe = (pid: string): string | null => {
+    const previos = snap.tournaments
+      .filter((x) => x.id !== t.id && String(x.date) <= String(t.date))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    for (const x of previos) {
+      const r = x.results.find((y) => y.playerId === pid && (y.deckId || y.archetypeId));
+      if (r) return lockValueOf(r);
+    }
+    return null;
+  };
   const lockLabelOf = (r?: {
     deckId: string | null;
     archetypeId: string | null;
@@ -199,6 +232,13 @@ export default async function TournamentPage({
       : fase === "dia1" ? round <= rondasFase1 : round > rondasFase1;
 
   // Jugadores del grupo con presencia en el torneo (por resultado o por rondas apuntadas, más tú si estás logueado)
+  /* v0.144 — ¿puedo apuntarle rondas a otro? Si estoy en el torneo (resultado o
+     rondas) y está la migración 0042. El servidor lo vuelve a comprobar. */
+  const yoEstoy = Boolean(me) && (t.results.some((r) => r.playerId === me!.id)
+    || snap.matches.some((m) => m.tournamentId === t.id && m.playerBId === null && m.playerAId === me!.id));
+  // v0.145 — el enlace de Labs guardado para este torneo (si alguien ya lo importó).
+  const enlaceLabs = TIPOS_GRANDES.has(t.kind) ? await enlaceLabsDe(t.id) : null;
+  const porOtroDisponible = !manager && yoEstoy && status === "open" ? await hayRondasPorOtro() : false;
   const participantIds = new Set<string>();
   if (me) participantIds.add(me.id);
   for (const r of t.results) participantIds.add(r.playerId);
@@ -237,6 +277,8 @@ export default async function TournamentPage({
     pid: string,
     res: (typeof t.results)[number] | undefined,
     rondasHechas: number[],
+    /* v0.144 — un compañero del torneo (no organizador): solo la ronda siguiente, y su dueño la confirma. */
+    soloRonda = false,
   ) => {
     const nombre = snap.playersById.get(pid)?.name ?? tr(lng, "x.7d7b0705");
     const hechas = new Set(rondasHechas);
@@ -248,9 +290,9 @@ export default async function TournamentPage({
       <details className="rounded-lg border border-info/40 bg-info-soft/40">
         <summary className="tap cursor-pointer justify-between px-3 text-sm font-semibold">
           <span className="flex items-center gap-2">
-            <Icon name="edit" className="size-4 text-info" /> Gestionar a {nombre}
+            <Icon name="edit" className="size-4 text-info" /> {soloRonda ? trf(lng, "v144.apuntarA", { n: nombre }) : `Gestionar a ${nombre}`}
           </span>
-          <span className="text-[11px] font-normal text-muted">{tr(lng, "x.4e9effbb")}</span>
+          <span className="text-[11px] font-normal text-muted">{tr(lng, soloRonda ? "v144.apuntarANota" : "x.4e9effbb")}</span>
         </summary>
         <div className="flex flex-col gap-4 border-t border-line-soft p-3">
           {res?.dropped ? (
@@ -275,13 +317,15 @@ export default async function TournamentPage({
                 archetypeOptions={archOptions}
                 myDecks={susDecks}
                 lockedDeckId={lockValueOf(res)}
+                deckSugerido={ultimoMazoDe(pid)}
+                frecuentes={frecuentes}
                 maxRound={maxRonda}
                 jugador={snap.playersById.get(pid)}
                 rivalPlayers={snap.players.filter((x) => x.active && x.id !== pid)}
               />
             </div>
           )}
-          <div>
+          {!soloRonda && <div>
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               {tr(lng, "x.0d3ba4bb")}
             </h4>
@@ -295,7 +339,7 @@ export default async function TournamentPage({
               playerId={pid}
               organizador
             />
-          </div>
+          </div>}
         </div>
       </details>
     );
@@ -378,7 +422,9 @@ export default async function TournamentPage({
       ) : undefined,
       gestion: manager && pid !== me?.id && status !== "draft"
         ? gestionDe(pid, theirResult, pRounds.map((x) => x.round))
-        : undefined,
+        : !manager && me && pid !== me.id && status === "open" && yoEstoy && porOtroDisponible && !theirResult?.dropped
+          ? gestionDe(pid, theirResult, pRounds.map((x) => x.round), true)
+          : undefined,
       wins,
       losses,
       ties,
@@ -549,12 +595,29 @@ export default async function TournamentPage({
           archetypeOptions={archOptions}
           myDecks={myDecks}
           lockedDeckId={lockValueOf(myResult)}
+          deckSugerido={ultimoMazoDe(me.id)}
+          frecuentes={frecuentes}
           maxRound={maxRonda}
           rivalPlayers={rivalPlayers}
           probCruce={probCruce}
           jugador={snap.playersById.get(me.id) /* el público, nunca `me`: lleva más campos */}
           directo={q.directo === "1" /* v0.108: al guardar, de vuelta al modo directo */}
         />}
+        {/* v0.144 — todas las rondas de golpe, pegadas desde tu página de jugador de Limitless Labs. */}
+        {status === "open" && (
+          <details className="rounded-lg border border-line-soft">
+            <summary className="tap cursor-pointer px-3 text-sm font-semibold">{tr(lng, "v144.labs.titulo")}</summary>
+            <div className="border-t border-line-soft p-3">
+              <PegarLabs tournamentId={t.id} rondasYa={myRounds.map((r) => r.round)}
+                catalogo={snap.archetypes.map((a) => ({ id: a.id, name: a.name, main: a.main, secondary: a.secondary ?? null }))}
+                miMazo={myResult?.deckId || myResult?.archetypeId ? null : ultimoMazoDe(me.id)}
+                miMazoNombre={lockLabelOf(myResult) ?? (() => {
+                  const s = ultimoMazoDe(me.id);
+                  return s ? (snap.decksById.get(s)?.name ?? snap.archById.get(s.replace(/^arch:/, ""))?.name ?? null) : null;
+                })()} />
+            </div>
+          </details>
+        )}
       </div>
       )
     ) : undefined;
@@ -837,6 +900,43 @@ export default async function TournamentPage({
         );
       })()}
 
+      {/* v0.145 — importar el evento desde Limitless Labs con un enlace (todo el grupo, o solo tú). */}
+      {me && status !== "draft" && TIPOS_GRANDES.has(t.kind) && (
+        <section className="card mb-5 p-4">
+          <h2 className="mb-1 font-display text-lg font-bold">{tr(lng, "v145.labs.titulo")}</h2>
+          <p className="mb-3 text-sm text-muted">{tr(lng, "v145.labs.ayuda")}</p>
+          <form action={importarDesdeLabs} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="tournamentId" value={t.id} />
+            <input className="input min-w-0 flex-1 text-base" type="url" name="url" required inputMode="url"
+              defaultValue={enlaceLabs ?? ""} placeholder={tr(lng, "v145.labs.placeholder")} aria-label={tr(lng, "v145.labs.titulo")} />
+            <button className="btn btn-brand btn-sm" type="submit">{tr(lng, "v145.labs.importar")}</button>
+          </form>
+          {enlaceLabs && <p className="mt-2 text-xs text-muted">{tr(lng, "v145.labs.auto")}</p>}
+        </section>
+      )}
+
+      {/* v0.143 — el informe del grupo en un evento grande: todos los que fueron, en una imagen. */}
+      {TIPOS_GRANDES.has(t.kind) && (() => {
+        const inf = datosInformeGrupo(snap, t.id);
+        if (!inf || inf.informe.jugadores.length < 1) return null;
+        const tot = inf.informe.total;
+        const texto = `${t.name}: el grupo ${tot.w}-${tot.l}${tot.t ? `-${tot.t}` : ""} entre ${inf.informe.jugadores.length}`;
+        return (
+          <section className="card mb-5 p-4">
+            <h2 className="mb-1 font-display text-lg font-bold">{tr(lng, "v143.informe.titulo")}</h2>
+            <p className="mb-3 text-sm text-muted">{trf(lng, "v143.informe.resumen", { n: inf.informe.jugadores.length, r: `${tot.w}-${tot.l}${tot.t ? `-${tot.t}` : ""}` })}</p>
+            <CompartirResumen url={`/torneos/${t.id}/informe-grupo`} texto={texto} nombreFichero={`pokearena-grupo-${t.id}.png`} />
+            {manager && (
+              <form action={enviarInformeGrupo} className="mt-3">
+                <input type="hidden" name="tournamentId" value={t.id} />
+                <button className="btn btn-sm" type="submit">{tr(lng, "v143.informe.discord")}</button>
+                <span className="ml-2 text-xs text-muted">{tr(lng, "v143.informe.auto")}</span>
+              </form>
+            )}
+          </section>
+        );
+      })()}
+
       <TournamentLifecycle
         id={t.id}
         status={status}
@@ -1028,6 +1128,7 @@ export default async function TournamentPage({
               deckOptions={myDecks}
               archetypeOptions={archOptions}
               roundRecord={myRounds.length ? myRecord : null}
+              deckSugerido={me ? ultimoMazoDe(me.id) : null}
             />
           </div>
         </details>

@@ -48,7 +48,10 @@ const LETRA: Record<ResultadoCola, "w" | "l" | "t"> = { a: "w", b: "l", tie: "t"
 
 export function ModoTorneo({
   torneoId, playerId, abierto, dropped, tope, rondas, mazoFijado, arquetipos, misMazos, frecuentes, buildId, bestOfPorRonda,
+  mazoSugerido = "",
 }: {
+  /** v0.144 — el mazo de tu último torneo: sale ya elegido si este aún no tiene. */
+  mazoSugerido?: string;
   /** v0.128 — el formato (1, 3 o 5) de cada ronda; la ronda 1 es el índice 0. */
   bestOfPorRonda: number[];
   torneoId: string; playerId: string; abierto: boolean; dropped: boolean; tope: number | null;
@@ -75,7 +78,7 @@ export function ModoTorneo({
   const [primero, setPrimero] = useState<"" | "a" | "b">("");
   const [oponente, setOponente] = useState("");
   const [especial, setEspecial] = useState<EspecialCola>("");
-  const [miMazo, setMiMazo] = useState("");
+  const [miMazo, setMiMazo] = useState(mazoFijado ? "" : mazoSugerido);
   /* v0.128 — el detalle opcional: premios y mulligans de cada juego, y etiquetas.
      `detalle` apagado = modo rápido de siempre. `causas` null = sin tocar. */
   const [detalle, setDetalle] = useState(false);
@@ -178,6 +181,21 @@ export function ModoTorneo({
   const pendientes = cola.filter((r) => r.estado !== "conflicto").length;
   const nombreDe = useMemo(() => new Map([...arquetipos, ...misMazos].map((o) => [o.valor, o.nombre])), [arquetipos, misMazos]);
 
+
+  /* v0.144 — desde la notificación «Ronda N: apunta tu resultado» con los
+     botones Gané / Perdí / Empate: llega `?ronda=N&r=w|l|t` y, si N es la
+     ronda que te toca, el resultado viene ya marcado (falta el mazo del rival:
+     un toque en los más vistos). */
+  const resultadoDeAviso = useRef(false);
+  useEffect(() => {
+    if (resultadoDeAviso.current || toca == null) return;
+    resultadoDeAviso.current = true;
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const r = q.get("r"), n = Number(q.get("ronda"));
+      if (n === toca && (r === "w" || r === "l" || r === "t")) setResultado(r === "w" ? "a" : r === "l" ? "b" : "tie");
+    } catch { /* sin URL */ }
+  }, [toca]);
 
   const limpiar = () => {
     setEditando(null); setResultado(""); setRival(""); setPrimero(""); setOponente(""); setEspecial("");

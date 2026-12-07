@@ -7,7 +7,7 @@ import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   archetypes, competitionPlayers, competitions, deckFavorites, decks, events, games, invites,
-  competitionTeams, ladderEntries, leagueDecks, matches, seasonResets, metaEntries, metaEvents, playerFavorites, players, settings, tournamentResults,
+  competitionTeams, ladderEntries, leagueDecks, matches, playerOfficialCp, seasonResets, metaEntries, metaEvents, playerFavorites, players, settings, tournamentResults,
   tournaments, asistencias,
 } from "@/db/schema";
 import { ARCHETYPE_PREFIX } from "./types";
@@ -455,6 +455,34 @@ export function playerCp(snap: DatosCp, playerId: string, season?: number): CpTo
     .filter((x): x is CpResultInput => x !== null);
   return computeCp(target, rows);
 }
+
+export type CpOficial = {
+  cp: number;
+  sourceZone: string;
+  updatedAt: Date;
+};
+
+export const loadCpOficial = cache(async (playerId: string, season: number): Promise<CpOficial | null> => {
+  const rows = await db.select({
+    cp: playerOfficialCp.cp,
+    sourceZone: playerOfficialCp.sourceZone,
+    updatedAt: playerOfficialCp.updatedAt,
+  }).from(playerOfficialCp).where(and(
+    eq(playerOfficialCp.playerId, playerId),
+    eq(playerOfficialCp.season, season),
+  )).limit(1);
+  return rows[0] ?? null;
+});
+
+export const loadCpOficiales = cache(async (season: number): Promise<Map<string, CpOficial>> => {
+  const rows = await db.select({
+    playerId: playerOfficialCp.playerId,
+    cp: playerOfficialCp.cp,
+    sourceZone: playerOfficialCp.sourceZone,
+    updatedAt: playerOfficialCp.updatedAt,
+  }).from(playerOfficialCp).where(eq(playerOfficialCp.season, season));
+  return new Map(rows.map(({ playerId, ...cp }) => [playerId, cp]));
+});
 
 /**
  * ¿Hay alguien dentro ahora mismo?
@@ -1072,7 +1100,7 @@ export async function loadMatchupImports() {
    ========================================================================= */
 export const loadModoTorneo = cache(async (torneoId: string, playerId: string) => {
   const hace60 = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  const [tRows, rondas, juegos, resultados, archs, mazos, vistos] = await Promise.all([
+  const [tRows, rondas, juegos, resultados, archs, mazos, vistos, ultimo] = await Promise.all([
     db.select().from(tournaments).where(eq(tournaments.id, torneoId)),
     db.select().from(matches)
       .where(and(eq(matches.tournamentId, torneoId), eq(matches.playerAId, playerId), sql`${matches.playerBId} IS NULL`))
@@ -1087,6 +1115,11 @@ export const loadModoTorneo = cache(async (torneoId: string, playerId: string) =
     db.select({ a: matches.opponentArchetypeId, n: sql<number>`count(*)::int` }).from(matches)
       .where(sql`${matches.tournamentId} IS NOT NULL AND ${matches.opponentArchetypeId} IS NOT NULL AND ${matches.date} >= ${hace60}`)
       .groupBy(matches.opponentArchetypeId).orderBy(sql`count(*) desc`).limit(10),
+    // v0.144 — el mazo de tu último torneo (otro que este), para traerlo ya elegido.
+    db.select({ d: tournamentResults.deckId, a: tournamentResults.archetypeId }).from(tournamentResults)
+      .innerJoin(tournaments, eq(tournaments.id, tournamentResults.tournamentId))
+      .where(sql`${tournamentResults.playerId} = ${playerId} AND ${tournamentResults.tournamentId} <> ${torneoId} AND (${tournamentResults.deckId} IS NOT NULL OR ${tournamentResults.archetypeId} IS NOT NULL)`)
+      .orderBy(sql`${tournaments.date} desc`).limit(1),
   ]);
   const porPartida = new Map<string, Game[]>();
   for (const g of juegos) {
@@ -1102,6 +1135,8 @@ export const loadModoTorneo = cache(async (torneoId: string, playerId: string) =
     mazos,
     /** Ids de arquetipo rival, del más visto al menos. */
     masVistos: vistos.map((v) => v.a).filter((x): x is string => Boolean(x)),
+    /** v0.144 — el mazo (id) o arquetipo (id) de tu último torneo. */
+    ultimoMazo: ultimo[0] ? { deckId: ultimo[0].d ?? null, archetypeId: ultimo[0].a ?? null } : null,
   };
 });
 

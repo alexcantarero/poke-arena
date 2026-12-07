@@ -467,6 +467,47 @@ export const confirmacionesLiga = pgTable("confirmaciones_liga", {
   resueltoAt: timestamp("resuelto_at", { withTimezone: true }),
 });
 
+/** v0.144 — Rondas de torneo apuntadas por otro del grupo, pendientes de que su dueño las confirme (migración 0042). */
+export const rondasPorOtro = pgTable("rondas_por_otro", {
+  matchId: text("match_id").primaryKey().references(() => matches.id, { onDelete: "cascade" }),
+  playerId: text("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  apuntadaPor: text("apuntada_por").notNull().references(() => players.id, { onDelete: "cascade" }),
+  /** pendiente · confirmada · corregida */
+  estado: text("estado").notNull().default("pendiente"),
+  creadaAt: timestamp("creada_at", { withTimezone: true }).notNull().defaultNow(),
+  resueltaAt: timestamp("resuelta_at", { withTimezone: true }),
+}, (t) => [index("rondas_por_otro_player_idx").on(t.playerId, t.estado)]);
+
+/** v0.143 — Cada partida importada del PTCG Live (migración 0041). Del rival, solo el arquetipo: nunca su nick. */
+export const livePartidas = pgTable("live_partidas", {
+  id: text("id").primaryKey(),
+  playerId: text("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  deckId: text("deck_id").notNull().references(() => decks.id, { onDelete: "cascade" }),
+  sesionId: text("sesion_id").references(() => liveSesiones.id, { onDelete: "cascade" }),
+  archetypeId: text("archetype_id").notNull(),
+  rivalArchetypeId: text("rival_archetype_id"),
+  /** w · l */
+  resultado: text("resultado").notNull(),
+  empece: boolean("empece"),
+  fecha: date("fecha").notNull(),
+  rango: integer("rango"),
+  /** Huella del texto de la partida, para no contarla dos veces. */
+  huella: text("huella").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("live_partidas_huella_idx").on(t.playerId, t.huella), index("live_partidas_fecha_idx").on(t.fecha)]);
+
+/** v0.145.1 — CP oficiales importados por jugador y temporada. */
+export const playerOfficialCp = pgTable("player_official_cp", {
+  playerId: text("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),
+  season: integer("season").notNull(),
+  cp: integer("cp").notNull(),
+  sourceZone: text("source_zone").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.playerId, t.season] }),
+  index("player_official_cp_season_idx").on(t.season),
+]);
+
 export const beltRegistrations = pgTable("belt_registrations", {
   eventId: text("event_id").notNull(),
   playerId: text("player_id").notNull().references(() => players.id, { onDelete: "cascade" }),

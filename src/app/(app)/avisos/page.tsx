@@ -8,6 +8,8 @@ import { avisoLigaPara } from "@/lib/ligaTemporadaDb";
 import { avisosDe, esCuentaNueva, type Aviso } from "@/lib/avisos";
 import { nombreOficialDe } from "@/lib/nombreOficialDb";
 import { confirmacionesPendientes } from "@/lib/ligaAutoDb";
+import { rondasPorConfirmar } from "@/lib/rondasPorOtroDb";
+import { confirmarRondaPorOtro } from "@/actions/torneos";
 import { confirmarResultadoLiga } from "@/actions";
 import { cookies } from "next/headers";
 import { hayNovedades, NOVEDADES, VERSION_NOVEDADES } from "@/lib/actualizaciones";
@@ -27,9 +29,10 @@ export const metadata = { title: "Avisos" };
 export default async function AvisosPage() {
   const me = await currentPlayer();
   if (!me) redirect("/entrar");
-  const [lng, cfg, sinResultado, pendientes, inscripcion, oficial, proximos, regionalNuevo, porConfirmar, jar] = await Promise.all([
+  const [lng, cfg, sinResultado, pendientes, inscripcion, oficial, proximos, regionalNuevo, porConfirmar, jar, rondasOtro] = await Promise.all([
     getLang(), loadConfig(), torneosSinResultadoDe(me.id), cargarPendientesDe(me.id), avisoLigaPara(me.id), nombreOficialDe(me.id),
     torneosProximosDe(me.id), regionalReciente(), confirmacionesPendientes(me.id), cookies(),
+    rondasPorConfirmar(me.id),
   ]);
   // v0.136 — con quién es tu próxima partida de liga.
   const primera = pendientes[0];
@@ -48,7 +51,7 @@ export default async function AvisosPage() {
     faltaNick: !(me.limitlessHandle ?? "").trim(),
     faltaOficial: !oficial, cuentaNueva: esCuentaNueva(me.joined, ahora),
     torneosProximos: proximos, proximoLiga: rival ? { rival } : null, regionalNuevo,
-    porConfirmar, sinInstalar: jar.get("arena-app")?.value !== "1",
+    porConfirmar, rondasPorConfirmar: rondasOtro, sinInstalar: jar.get("arena-app")?.value !== "1",
     novedades: hayNovedades(jar.get("arena-novedades")?.value) ? VERSION_NOVEDADES : null,
   });
 
@@ -57,6 +60,7 @@ export default async function AvisosPage() {
       case "resultado": return { titulo: trf(lng, "v131.a.resultado", { n: a.nombre ?? "" }), detalle: trf(lng, "v131.a.resultadoD", { f: a.fecha ?? "" }), boton: tr(lng, "v131.a.resultadoB") };
       case "liga": return { titulo: trf(lng, "v131.a.liga", { n: a.n ?? 0 }), detalle: a.nombre ? trf(lng, "v136.a.ligaRival", { r: a.nombre }) : tr(lng, "v131.a.ligaD"), boton: tr(lng, "v131.a.ligaB") };
       case "torneo": return { titulo: trf(lng, "v136.a.torneo", { n: a.nombre ?? "" }), detalle: trf(lng, "v136.a.torneoD", { f: a.fecha ?? "" }), boton: tr(lng, "v129.preparar") };
+      case "rondaOtro": return { titulo: trf(lng, "v144.a.rondaOtro", { n: a.nombre ?? "", r: a.n ?? 0 }), detalle: a.fecha ?? "", boton: "" };
       case "confirmar": return { titulo: trf(lng, "v140.a.confirmar", { n: a.nombre ?? "" }), detalle: tr(lng, "v140.a.confirmarD"), boton: "" };
       case "novedades": return { titulo: trf(lng, "v141.a.novedades", { v: a.nombre ?? "" }), detalle: NOVEDADES[0]?.titulo ?? "", boton: tr(lng, "v141.a.novedadesB") };
       case "instalar": return { titulo: tr(lng, "v140.a.instalar"), detalle: tr(lng, "v140.a.instalarD"), boton: tr(lng, "v140.a.instalarB") };
@@ -91,6 +95,13 @@ export default async function AvisosPage() {
                     <input type="hidden" name="matchId" value={a.id.slice("confirmar:".length)} />
                     <a href={`/partidas/${a.id.slice("confirmar:".length)}`} className="btn btn-ghost btn-sm">{tr(lng, "v140.verPartida")}</a>
                     <button className="btn btn-sm" type="submit" name="discutir" value="1">{tr(lng, "v140.discutir")}</button>
+                    <button className="btn btn-brand btn-sm" type="submit">{tr(lng, "v140.confirmar")}</button>
+                  </form>
+                ) : a.tipo === "rondaOtro" ? (
+                  /* v0.144 — la ronda que te apuntó otro: buena, o a corregirla en el modo torneo. */
+                  <form action={confirmarRondaPorOtro} className="flex flex-none gap-2">
+                    <input type="hidden" name="matchId" value={a.id.slice("rondaOtro:".length)} />
+                    <Link href={a.href} className="btn btn-sm">{tr(lng, "v144.corregir")}</Link>
                     <button className="btn btn-brand btn-sm" type="submit">{tr(lng, "v140.confirmar")}</button>
                   </form>
                 ) : (

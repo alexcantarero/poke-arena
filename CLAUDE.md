@@ -74,10 +74,18 @@ Rama de trabajo: `development`. Despliegue: Vercel.
 14. Secretos (`DATABASE_URL`, `SESSION_SECRET`, `CRON_SECRET`, claves de API) solo en variables de
     entorno de Vercel. Nunca en el repositorio, en logs, en el chat ni en un zip. Comprueba que
     `.env.local` sigue en `.gitignore`.
-15. **No se raspa RK9.gg ni pokemon.com.** Sus condiciones prohíben expresamente la extracción
-    automatizada, con o sin fines comerciales. Fuentes permitidas: la API pública de Limitless
-    (solo torneos online), Ciphermaniac (licencia MIT, con atribución), TCGdex, y texto pegado a
-    mano y analizado en el cliente.
+15. **Fuentes externas, con cabeza** (v0.145: la app es privada, solo para gente con acceso, y
+    Ibai ha decidido quitar la prohibición de consultar RK9.gg y pokemon.com). Se puede leer
+    cualquier fuente pública, con estas normas de buena educación:
+    - Pocas peticiones: desde el cron (una vez por noche) o al pulsar un botón, nunca en cada
+      visita. Con `AbortSignal.timeout` y cacheando lo que se pueda.
+    - Si la fuente falla o cambia su formato, la app sigue funcionando (respaldo o nada), sin
+      romper el cron.
+    - De gente que no es de la liga solo se guarda lo imprescindible (puesto, mazo, récord):
+      nunca su nombre (ver la 16).
+    - Ciphermaniac va con atribución (licencia MIT).
+    - Si algún día la app se abre al público o se cobra, revisar las condiciones de uso de cada
+      fuente antes: las de RK9 y pokemon.com prohíben la extracción automatizada.
 16. **`meta_entries` no tiene columna de nombre de jugador y no se le añade.** Al importar una
     clasificación solo se guardan puesto y mazo.
 17. Ninguna ruta de API devuelve nada sin sesión: 401.

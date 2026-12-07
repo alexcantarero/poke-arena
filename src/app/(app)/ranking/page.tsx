@@ -1,7 +1,7 @@
 import { DivisionEloBadge } from "@/components/DivisionEloBadge";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { compPlayers, eloChartData, ladderChartData, loadSnapshot, playerCp } from "@/lib/data";
+import { compPlayers, eloChartData, ladderChartData, loadCpOficiales, loadSnapshot, playerCp } from "@/lib/data";
 import type { SerieLadder } from "@/components/statistics/LadderChart";
 import { LadderChartLazy } from "@/components/statistics/lazy";
 import { seriesLadder } from "@/lib/ladderSeries";
@@ -98,6 +98,7 @@ export default async function RankingPage({
   const visible = (pid: string) => !soloFavs || pid === meId || misFavs.has(pid);
   const played = snap.matches.filter(isPlayed);
   const cpSeason = snap.config.cpSeason;
+  const cpOficiales = await loadCpOficiales(cpSeason);
 
   /* --- qué se mira --- */
   const vista: Vista = filtro.vista;
@@ -338,7 +339,12 @@ export default async function RankingPage({
   const esOrganizador = Boolean(meId && canManageLeague(snap.playersById.get(meId)?.role ?? "player"));
   const oficiales = esOrganizador ? await nombresOficiales() : new Map<string, string>();
   const aCasar = esOrganizador
-    ? snap.players.filter((p) => p.active).map((p) => ({ id: p.id, nombre: p.name, oficial: oficiales.get(p.id) ?? null }))
+    ? snap.players.filter((p) => p.active).map((p) => ({
+      id: p.id,
+      nombre: p.name,
+      oficial: oficiales.get(p.id) ?? null,
+      cpApp: cpDe(p.id),
+    }))
     : [];
   // v0.53 — la actualización más reciente de un puesto, para la cabecera.
   const ultimaZona = zona.reduce<string | null>((max, p) => {
@@ -607,9 +613,16 @@ export default async function RankingPage({
                         </span>
                       )}
                     </span>
-                    {/* v0.131 — sus CP totales de la temporada (los que calcula la app), junto al puesto. */}
+                    {/* v0.143 — CP oficiales cuando hay importación; si no, los calculados en la app. */}
                     <span className="flex w-12 flex-none flex-col items-center text-center xs:w-14">
-                      <span className="font-display text-lg font-extrabold leading-none tabular text-brand-strong">{playerCp(snap, p.id).total}</span>
+                      <span
+                        className="font-display text-lg font-extrabold leading-none tabular text-brand-strong"
+                        title={cpOficiales.has(p.id)
+                          ? trf(lang, "v143.cpFuenteDoble", { oficial: cpOficiales.get(p.id)!.cp, app: cpDe(p.id) })
+                          : trf(lang, "v143.cpCalculado", { cp: cpDe(p.id) })}
+                      >
+                        {cpOficiales.get(p.id)?.cp ?? cpDe(p.id)}
+                      </span>
                       <span className="text-[10px] text-muted">CP</span>
                     </span>
                     <span className="flex w-14 flex-none flex-col items-center text-center xs:w-16">
@@ -654,7 +667,7 @@ export default async function RankingPage({
         {esOrganizador && (
           <details className="border-t border-line-soft">
             <summary className="tap cursor-pointer justify-start px-4 text-sm font-semibold">{tr(lang, "v124.lbTitulo")}</summary>
-            <div className="border-t border-line-soft p-4"><LeaderboardImport jugadores={aCasar} /></div>
+            <div className="border-t border-line-soft p-4"><LeaderboardImport jugadores={aCasar} temporada={cpSeason} /></div>
           </details>
         )}
       </section>

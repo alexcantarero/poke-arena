@@ -1,6 +1,6 @@
 # 04 · Modelo de datos
 
-Doce tablas en PostgreSQL. El esquema vive en **`src/db/schema.ts`** y es la única fuente de
+El esquema vive en **`src/db/schema.ts`** y es la única fuente de
 verdad: `npm run db:push` lo aplica a Neon `dev` configurada en `.env.local`; los cambios de
 producción requieren una migración revisada y aprobada por una persona.
 
@@ -118,6 +118,21 @@ degradan o desactivan lo comprueban antes.
 > **Por qué `active` y no borrar.** Un jugador con partidas, mazos o resultados de torneo no se
 > puede borrar sin dejar el historial huérfano. `deletePlayer()` en `src/actions/index.ts` mira
 > si tiene alguna de las tres cosas: si las tiene, lo desactiva; si no, lo borra de verdad.
+
+## `player_official_cp` — CP oficiales importados
+
+Se crea con la migración idempotente `drizzle/0043_v0_145_1.sql`. Guarda el total de CP copiado
+de la clasificación oficial por jugador y temporada. Se conserva
+separado de los CP calculados a partir de los torneos registrados en la app: una diferencia
+señala datos de torneo que conviene revisar, pero no modifica ni inventa resultados.
+
+| Columna | Tipo | Qué es |
+|---|---|---|
+| `player_id` | text (PK compuesta) | Jugador; se borra en cascada con la cuenta |
+| `season` | integer (PK compuesta) | Temporada de Play! Pokémon |
+| `cp` | integer | CP oficiales de la fila pegada |
+| `source_zone` | text | Clasificación de España (`es`) o Europa (`eu`) |
+| `updated_at` | timestamptz | Última importación de ese jugador y temporada |
 
 ---
 

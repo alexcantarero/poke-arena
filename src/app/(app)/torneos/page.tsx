@@ -3,10 +3,10 @@ import { limpiezaPerezosa } from "@/lib/limpiezaDb";
 import { roundsOf } from "@/lib/stats";
 import Link from "next/link";
 import { ESTADO_VISIBLE, TOURNAMENT_STATUS, asStatus } from "@/lib/types";
-import { loadArchetypes, loadTorneosPantalla, playerCp } from "@/lib/data";
-import { apuntarResultadoLocal } from "@/actions";
+import { loadArchetypes, loadCpOficial, loadTorneosPantalla, playerCp } from "@/lib/data";
+import { apuntarResultadoLocal, apuntarResultadoPersonal } from "@/actions";
 import { readSession } from "@/lib/auth";
-import { awardsCp, cpKindOf, effectiveCp, getSeason, seasonOfDate } from "@/lib/cp";
+import { awardsCp, cpKindOf, effectiveCp, eventKinds, getSeason, seasonOfDate } from "@/lib/cp";
 import { byAgenda, fmtDate, relDays, todayISO } from "@/lib/format";
 import { ArchTag, Avatar, Empty, Kpi, PageHead, SectionTitle, TournamentEmblem } from "@/components/ui";
 import { agruparTorneos, estadoVisible, filtrarTorneos } from "@/lib/torneosLista";
@@ -38,8 +38,10 @@ export default async function TournamentsPage({
   const [snap, session, sp, arquetiposLista] = await Promise.all([loadTorneosPantalla(), readSession(), searchParams, loadArchetypes()]);
   const season = snap.config.cpSeason;
   const table = getSeason(season);
+  const tiposConCp = eventKinds(season).filter((tipo) => tipo.givesCp);
   const me = session ? snap.playersById.get(session.playerId) : undefined;
   const myCp = me ? playerCp(snap, me.id, season) : null;
+  const myCpOficial = me ? await loadCpOficial(me.id, season) : null;
 
   /* v0.15 — los torneos de la zona de oct–nov que aún no están en la app. */
 
@@ -135,8 +137,15 @@ export default async function TournamentsPage({
         <Kpi label={tr(lng, "x.f02a0f3c")} value={snap.tournaments.length} note={`${mine.length} tuyos`} />
         {me ? (
           <Link href={`/perfil/${me.id}#cp`} className="block rounded-xl transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-info"
-            aria-label={`${tr(lng, "x.75c2f3d0")}: ${myCp?.total ?? 0} · ${tr(lng, "v63.verEnPerfil")}`}>
-            <Kpi label={tr(lng, "x.75c2f3d0")} value={myCp?.total ?? 0} note={`${tr(lng, "v63.verEnPerfil")} →`} highlight />
+            aria-label={`${tr(lng, "x.75c2f3d0")}: ${myCpOficial?.cp ?? myCp?.total ?? 0} · ${tr(lng, "v63.verEnPerfil")}`}>
+            <Kpi label={tr(lng, "x.75c2f3d0")} value={myCpOficial?.cp ?? myCp?.total ?? 0}
+              note={myCpOficial
+                ? trf(lng, "v143.cpKpiNota", {
+                  app: myCp?.total ?? 0,
+                  zona: tr(lng, myCpOficial.sourceZone === "es" ? "zone.spain" : "zone.europe"),
+                })
+                : `${tr(lng, "v63.verEnPerfil")} →`}
+              highlight />
           </Link>
         ) : (
           <Kpi label={tr(lng, "x.75c2f3d0")} value={0} note={snap.config.season} highlight />
@@ -152,6 +161,54 @@ export default async function TournamentsPage({
       {/* v0.63 — fuera «Tus huecos de Best Finish Limit»: ya está, entero, en el
           perfil. «Tus CP» lleva allí. */}
 
+      {me && (
+        <details className="card mb-5 p-4">
+          <summary className="cursor-pointer text-sm font-bold">{tr(lng, "v143.personalTitulo")}</summary>
+          <p className="mt-1 text-xs text-muted">{tr(lng, "v143.personalAyuda")}</p>
+          <form action={apuntarResultadoPersonal} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <input type="hidden" name="temporada" value={season} />
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalTipo")}</span>
+              <select className="input" name="tipo" defaultValue={tiposConCp[0]?.value ?? ""} required>
+                {tiposConCp.map((tipo) => <option key={tipo.value} value={tipo.value}>{tipo.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalFecha")}</span>
+              <input className="input" type="date" name="fecha" required defaultValue={todayISO()} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalPuesto")}</span>
+              <input className="input" type="number" name="puesto" min={1} max={100000} required inputMode="numeric" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalJugadores")}</span>
+              <input className="input" type="number" name="jugadores" min={2} max={2000} inputMode="numeric" />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalNombre")}</span>
+              <input className="input" name="nombre" maxLength={120} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="label">{tr(lng, "v143.personalTienda")}</span>
+              <input className="input" name="tienda" maxLength={120} />
+            </label>
+            <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
+              <span className="label">{tr(lng, "v143.personalMazo")}</span>
+              <input className="input" name="arquetipo" required list="arquetipos-personales" autoComplete="off" placeholder={tr(lng, "v133.escribeMazo")} />
+              <datalist id="arquetipos-personales">
+                {[...arquetiposLista].sort((a, b) => a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.name} />)}
+              </datalist>
+            </label>
+            <label className="col-span-2 flex flex-col gap-1 sm:col-span-3">
+              <span className="label">{tr(lng, "v143.personalCpManual")}</span>
+              <input className="input max-w-48" type="number" name="cpOficial" min={0} max={5000} inputMode="numeric" />
+              <span className="text-xs text-muted">{tr(lng, "v143.personalCpAyuda")}</span>
+            </label>
+            <button className="btn btn-brand col-span-2 sm:col-span-3" type="submit">{tr(lng, "v143.personalGuardar")}</button>
+          </form>
+        </details>
+      )}
 
       {/* v0.85 — apuntar un resultado de Cup o Challenge visto en la tienda: puesto
           y mazo, sin nombres. Alimenta el meta local del recomendador. */}

@@ -6,12 +6,12 @@
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { archetypes, matchupImports, metaEntries, metaEvents, players, tournamentResults, tournaments } from "@/db/schema";
+import { archetypes, matchupImports, metaEntries, metaEvents, players, tournamentResults, tournaments, type Archetype } from "@/db/schema";
 import { buscarDuplicado } from "@/lib/duplicados";
 import { parseConversionTH, parseTrainerHill } from "@/lib/trainerHill";
 import { revalidateTag } from "next/cache";
 import { newId, todayISO } from "@/lib/format";
-import { seasonOfDate } from "@/lib/cp";
+import { availableSeasons, awardsCp, cpForPlacement, explainCp, getSeason, seasonOfDate } from "@/lib/cp";
 import { withFlash } from "@/lib/flash";
 import { recogerCityLeagues, recogerRegionales } from "@/lib/sources/limitlessWeb";
 import { filasParaGuardar } from "@/lib/limitlessHtml";
@@ -23,6 +23,15 @@ import {
   str, maybeInt, isoDate, refresh, requireManager, requireActor, pick, firma, resumenImportacion, indiceDeSprites, spritesDe,
   msj, recalcTournamentCp,
 } from "./_comun";
+
+function resolverArquetipo(todos: Archetype[], pedido: string) {
+  const plano = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  const contienen = todos.filter((a) => plano(a.name).includes(plano(pedido)));
+  const arquetipo = todos.find((a) => a.id === pedido)
+    ?? todos.find((a) => plano(a.name) === plano(pedido))
+    ?? (contienen.length === 1 ? contienen[0] : undefined);
+  return { arquetipo, coincidencias: contienen.length };
+}
 
 /* ------------------------------------------- metagame presencial --- */
 
@@ -389,20 +398,17 @@ export async function apuntarResultadoLocal(fd: FormData) {
   const fecha = isoDate(fd, "fecha");
   const puesto = maybeInt(fd, "puesto", 1, 512);
   const jugadores = maybeInt(fd, "jugadores", 2, 2000);
-  /* v0.133 — el mazo llega ESCRITO (el nombre, con sugerencias) y no elegido de
-     un desplegable de más de cien: se busca por id (formularios de antes), por
-     nombre exacto sin mayúsculas ni acentos y, si no, el único que lo contenga. */
+  /* v0.133 — el mazo llega ESCRITO, con sugerencias, y se resuelve también por
+     id o nombre sin mayúsculas ni acentos. */
   const pedido = str(fd, "arquetipo").trim();
   if (!tienda || !fecha || puesto == null || !pedido) {
     return redirect(withFlash("/torneos", "error", "Faltan datos: tienda, fecha, puesto y mazo."));
   }
-  const plano = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
   const todos = await db.select().from(archetypes);
-  const contienen = todos.filter((a) => plano(a.name).includes(plano(pedido)));
-  const arch = todos.find((a) => a.id === pedido) ?? todos.find((a) => plano(a.name) === plano(pedido)) ?? (contienen.length === 1 ? contienen[0] : undefined);
+  const { arquetipo: arch, coincidencias } = resolverArquetipo(todos, pedido);
   if (!arch) {
-    return redirect(withFlash("/torneos", "error", contienen.length > 1
-      ? `Hay ${contienen.length} mazos que contienen «${pedido}»: elige uno de la lista.`
+    return redirect(withFlash("/torneos", "error", coincidencias > 1
+      ? `Hay ${coincidencias} mazos que contienen «${pedido}»: elige uno de la lista.`
       : `No hay ningún mazo llamado «${pedido}» en el catálogo.`));
   }
   // v0.133 — el récord, si se sabe (rondas ganadas, perdidas y empatadas).
@@ -458,4 +464,107 @@ export async function apuntarResultadoLocal(fd: FormData) {
   }
   refresh(); revalidateTag("meta");
   redirect(withFlash("/torneos", "ok", `Apuntado: ${puesto}.º con ${arch.name}${conRecord ? ` (${v ?? 0}-${d ?? 0}-${e ?? 0})` : ""} en ${nombre}.${suyo}`));
+}
+
+/** v0.143 — Resultado propio con el mínimo de datos, aunque falte tienda o nombre. */
+export async function apuntarResultadoPersonal(fd: FormData) {
+  const actor = await requireActor();
+  const tipo = str(fd, "tipo");
+  const fecha = isoDate(fd, "fecha", null);
+  const temporada = maybeInt(fd, "temporada", 2000, 2100);
+  const puesto = maybeInt(fd, "puesto", 1, 100000);
+  const asistentes = maybeInt(fd, "jugadores", 2, 2000);
+  const cpOficial = maybeInt(fd, "cpOficial", 0, 5000);
+  const pedido = str(fd, "arquetipo").trim();
+
+  if (!fecha || !temporada || puesto == null || !pedido) {
+    return redirect(withFlash("/torneos", "error", await msj("v143.personalDatos")));
+  }
+  if (!availableSeasons().includes(temporada) || seasonOfDate(fecha) !== temporada) {
+    return redirect(withFlash("/torneos", "error", await msj("v143.personalTemporada")));
+  }
+  if (!awardsCp(temporada, tipo)) {
+    return redirect(withFlash("/torneos", "error", await msj("v143.personalEvento")));
+  }
+  const evento = getSeason(temporada).events[tipo];
+  if (!evento) return redirect(withFlash("/torneos", "error", await msj("v143.personalEvento")));
+
+  const todos = await db.select().from(archetypes);
+  const { arquetipo, coincidencias } = resolverArquetipo(todos, pedido);
+  if (!arquetipo) {
+    const aviso = coincidencias > 1
+      ? await msj("v143.personalMazoAmbiguo", { n: coincidencias })
+      : await msj("v143.personalMazoInvalido");
+    return redirect(withFlash("/torneos", "error", aviso));
+  }
+
+  const venue = str(fd, "tienda").trim().slice(0, 120);
+  const nombrePedido = str(fd, "nombre").trim().slice(0, 120);
+  const nombre = nombrePedido || `Resultado personal compartido · ${evento.label} · ${fecha}`;
+  const delDia = await db.select({
+    id: tournaments.id,
+    name: tournaments.name,
+    date: tournaments.date,
+    kind: tournaments.kind,
+    venue: tournaments.venue,
+    organizer: tournaments.organizer,
+    playerCount: tournaments.playerCount,
+    season: tournaments.season,
+  }).from(tournaments).where(eq(tournaments.date, fecha));
+  const existe = buscarDuplicado({ id: "", name: nombre, date: fecha, kind: tipo, venue }, delDia);
+  const torneoId = existe?.id ?? newId("t");
+  const asistentesEfectivos = existe?.playerCount ?? asistentes;
+  const explica = explainCp(temporada, tipo, { placement: puesto, cpEarned: 0, cpManual: false }, asistentesEfectivos);
+  if (explica.kind === "no-attendance" && cpOficial == null) {
+    return redirect(withFlash("/torneos", "error", await msj("v143.personalAsistencia")));
+  }
+  const cpEarned = cpOficial ?? cpForPlacement(temporada, tipo, puesto, asistentesEfectivos) ?? 0;
+
+  if (!existe) {
+    await db.insert(tournaments).values({
+      id: torneoId,
+      name: nombre,
+      kind: tipo,
+      status: "closed",
+      closedAt: new Date(),
+      scope: "onsite",
+      bestOf: tipo === "league_challenge" || tipo === "pokemon_challenge" ? 1 : 3,
+      date: fecha,
+      venue,
+      organizer: venue,
+      playerCount: asistentes,
+      season: temporada,
+      createdBy: actor.id,
+    });
+  } else if (asistentes != null && existe.playerCount == null) {
+    await db.update(tournaments).set({ playerCount: asistentes }).where(eq(tournaments.id, torneoId));
+  }
+
+  const resultado = {
+    placement: puesto,
+    archetypeId: arquetipo.id,
+    cpEarned,
+    cpManual: cpOficial != null,
+  };
+  await db.insert(tournamentResults).values({
+    id: newId("tr"),
+    tournamentId: torneoId,
+    playerId: actor.id,
+    ...resultado,
+  }).onConflictDoUpdate({
+    target: [tournamentResults.tournamentId, tournamentResults.playerId],
+    set: resultado,
+  });
+  await recalcTournamentCp(torneoId, {
+    kind: tipo,
+    playerCount: asistentesEfectivos,
+    season: temporada,
+  });
+
+  refresh();
+  redirect(withFlash("/torneos", "ok", await msj("v143.personalGuardado", {
+    puesto,
+    evento: evento.label,
+    cp: cpEarned,
+  })));
 }

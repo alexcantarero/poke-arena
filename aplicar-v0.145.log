@@ -1,0 +1,159 @@
+﻿**********************
+Inicio de la transcripción de Windows PowerShell
+Hora de inicio: 20261207143529
+Nombre de usuario: elzorro1-PC\elzorro1
+Usuario RunAs: elzorro1-PC\elzorro1
+Nombre de la configuración: 
+Máquina: ELZORRO1-PC (Microsoft Windows NT 10.0.22631.0)
+Aplicación host: powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\elzorro1\OneDrive\Escritorio\PokeArenaTCG\aplicar-v0.145.ps1
+Id. de proceso: 34208
+PSVersion: 5.1.22621.6133
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.22621.6133
+BuildVersion: 10.0.22621.6133
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+==> Comprobando el repositorio
+Version actual: 0.144.0
+Rama: development
+Aviso: tienes cambios sin commitear. Entraran en el mismo commit de la v0.145:
+    M CHANGELOG.md
+    D IMPLEMENTAR-v0.140.0.md
+    D IMPLEMENTAR-v0.141.0.md
+    D IMPLEMENTAR-v0.142.0.md
+    M docs/04-modelo-de-datos.md
+    M package-lock.json
+    M package.json
+    M public/sw.js
+    M scripts/migrar.mjs
+    M src/actions/cuenta.ts
+    M src/actions/mazos.ts
+    M src/actions/metagame.ts
+    M src/actions/torneos.ts
+    M src/app/(app)/avisos/page.tsx
+    M src/app/(app)/estadisticas/page.tsx
+    M src/app/(app)/layout.tsx
+    M src/app/(app)/perfil/[id]/page.tsx
+    M src/app/(app)/ranking/page.tsx
+    M src/app/(app)/torneos/[id]/modo/page.tsx
+    M src/app/(app)/torneos/[id]/page.tsx
+    M src/app/(app)/torneos/page.tsx
+    M src/app/api/cron/limpieza/route.ts
+    M src/components/CpBreakdown.tsx
+    M src/components/ImportarLive.tsx
+    M src/components/LeaderboardImport.tsx
+    M src/components/ModoTorneo.tsx
+    M src/components/RoundForm.tsx
+    M src/components/TournamentResultForm.tsx
+    M src/db/schema.ts
+    M src/lib/actualizaciones.ts
+    M src/lib/avisos.ts
+    M src/lib/data.ts
+    M src/lib/discord.ts
+    M src/lib/discordMensajes.ts
+    M src/lib/esquemaEsperado.ts
+    M src/lib/i18n.ts
+    M src/lib/leaderboard.ts
+    M src/lib/ligaAutoDb.ts
+    M src/lib/mazosExtraDb.ts
+    M src/lib/registroLive.ts
+    M src/lib/stats.ts
+    M src/lib/webpush.ts
+    M tests/esquemaEsperado.test.ts
+    M tests/leaderboard.test.ts
+   ?? IMPLEMENTAR-v0.143.0.md
+   ?? IMPLEMENTAR-v0.144.0.md
+   ?? _v0.145/
+   ?? aplicar-v0.144.bat
+   ?? aplicar-v0.144.log
+   ?? aplicar-v0.144.ps1
+   ?? aplicar-v0.145.bat
+   ?? aplicar-v0.145.log
+   ?? aplicar-v0.145.ps1
+   ?? drizzle/0041_v0_143_0.sql
+   ?? drizzle/0042_v0_144_0.sql
+   ?? src/app/(app)/torneos/[id]/informe-grupo/
+   ?? src/components/PegarLabs.tsx
+   ?? src/lib/formaSemanal.ts
+   ?? src/lib/informeGrupo.ts
+   ?? src/lib/informeGrupoDb.ts
+   ?? src/lib/informeGrupoImagen.tsx
+   ?? src/lib/informesAutoDb.ts
+   ?? src/lib/livePartidas.ts
+   ?? src/lib/pegarLabs.ts
+   ?? src/lib/rondaPorOtro.ts
+   ?? src/lib/rondasPorOtroDb.ts
+   ?? tests/v0_143.test.ts
+   ?? tests/v0_144.test.ts
+
+==> Copiando los ficheros de la v0.145
+  + CHANGELOG.md
+  + CLAUDE.md
+  + IMPLEMENTAR-v0.143.0.md
+  + IMPLEMENTAR-v0.144.0.md
+  + IMPLEMENTAR-v0.145.0.md
+  + package-lock.json
+  + package.json
+  + drizzle\0041_v0_143_0.sql
+  + drizzle\0042_v0_144_0.sql
+  + public\sw.js
+  + scripts\migrar.mjs
+  + src\actions\mazos.ts
+  + src\actions\torneos.ts
+  + src\app\(app)\layout.tsx
+  + src\app\(app)\avisos\page.tsx
+  + src\app\(app)\estadisticas\page.tsx
+  + src\app\(app)\torneos\[id]\page.tsx
+  + src\app\(app)\torneos\[id]\informe-grupo\route.tsx
+  + src\app\(app)\torneos\[id]\modo\page.tsx
+  + src\app\api\cron\limpieza\route.ts
+  + src\components\ImportarLive.tsx
+  + src\components\ModoTorneo.tsx
+  + src\components\PegarLabs.tsx
+  + src\components\RoundForm.tsx
+  + src\components\TournamentResultForm.tsx
+  + src\db\schema.ts
+  + src\lib\actualizaciones.ts
+  + src\lib\avisos.ts
+  + src\lib\data.ts
+  + src\lib\discord.ts
+  + src\lib\discordMensajes.ts
+  + src\lib\esquemaEsperado.ts
+  + src\lib\formaSemanal.ts
+  + src\lib\i18n.ts
+  + src\lib\informeGrupo.ts
+  + src\lib\informeGrupoDb.ts
+  + src\lib\informeGrupoImagen.tsx
+  + src\lib\informesAutoDb.ts
+  + src\lib\labsDb.ts
+  + src\lib\ligaAutoDb.ts
+  + src\lib\livePartidas.ts
+  + src\lib\mazosExtraDb.ts
+  + src\lib\pegarLabs.ts
+  + src\lib\registroLive.ts
+  + src\lib\rondaPorOtro.ts
+  + src\lib\rondasPorOtroDb.ts
+  + src\lib\stats.ts
+  + src\lib\webpush.ts
+  + tests\v0_143.test.ts
+  + tests\v0_144.test.ts
+50 ficheros copiados.
+
+==> Borrando lo que ya no hace falta
+  - aplicar-v0.144.bat
+  - aplicar-v0.144.ps1
+  - aplicar-v0.144.log
+
+==> npm run verificar  (codificacion + acciones + textos + pruebas + tipos)
+
+
+ERROR: La verificacion ha fallado: NO se ha hecho commit. Los ficheros nuevos ya estan copiados; mira el error de arriba. Puedes volver a lanzar el .bat cuando lo arregles.
+Detalle completo en aplicar-v0.145.log
+**********************
+Fin de la transcripción de Windows PowerShell
+Hora de finalización: 20261207143536
+**********************

@@ -77,6 +77,8 @@ export async function GET(req: NextRequest) {
   let prediccionesNuevas = 0;
   // v0.140 — la liga que funciona sola y los avisos push.
   const liga = { jornadas: 0, recordatorios: 0, confirmadas: 0, manana: 0 };
+  // v0.143 — el informe del grupo tras un Regional y, los lunes, la Forma de la semana.
+  const informes = { grupo: 0, forma: null as null | { discord: boolean; push: number; jugadores: number } };
   try {
     const { loadSnapshot } = await import("@/lib/data");
     const { registrarPredicciones } = await import("@/lib/recommender/datos");
@@ -84,9 +86,16 @@ export async function GET(req: NextRequest) {
     prediccionesNuevas = await registrarPredicciones(snapCron, 3);
     const auto = await import("@/lib/ligaAutoDb");
     liga.confirmadas = await auto.autoConfirmar();
+    // v0.144 — las rondas de torneo que apuntó otro y nadie ha respondido en 3 días.
+    liga.confirmadas += await (await import("@/lib/rondasPorOtroDb")).autoConfirmarRondasPorOtro();
     liga.jornadas = await auto.jornadasAutomaticas(snapCron);
     liga.recordatorios = await auto.recordatoriosLiga(snapCron);
     liga.manana = await auto.avisosTorneoManana();
+    try {
+      const inf = await import("@/lib/informesAutoDb");
+      informes.grupo = await inf.informesGrupoDelDia(snapCron, fechaMadrid);
+      if (esLunesEnMadrid(ahora)) informes.forma = await inf.formaSemanalDelLunes(snapCron, fechaMadrid);
+    } catch { /* mañana */ }
   } catch { prediccionesNuevas = 0; }
   try {
     // v0.141 — tres días (eran dos): si una noche falla, la siguiente lo recoge.
@@ -98,6 +107,9 @@ export async function GET(req: NextRequest) {
   if (cinturon === "started" || plazoCinturon || borrados.length || cerrados.length || series?.creados || series?.retirados) {
     revalidatePath("/", "layout");
   }
+  // v0.145 — los eventos grandes con enlace de Limitless Labs, recién acabados: completar lo del grupo.
+  let labs = 0;
+  try { labs = await (await import("@/lib/labsDb")).importarLabsPendientes(fechaMadrid, 2); } catch { labs = 0; }
   // v0.141 — los eventos oficiales (Regionales, Specials, Internacional): calendario y torneo en borrador, solos.
   let oficiales: { eventos: number; torneos: number } | null = null;
   try {
@@ -129,6 +141,8 @@ export async function GET(req: NextRequest) {
     rondasOnline,
     prediccionesNuevas,
     liga,
+    informes,
+    labs,
     oficiales,
     usoNeon,
     cinturon,

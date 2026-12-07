@@ -53,9 +53,21 @@ Masters
 test("EL PEGADO DEL 13/11: filas, zona y fecha de la clasificación de España", () => {
   const c = parseClasificacion(ESPANA);
   assert.equal(c.zona, "es");
+  assert.equal(c.temporada, 2027);
   assert.equal(c.filas.length, 6); // los «1» y «2» sueltos de la paginación no son filas
   assert.deepEqual(c.filas[5], { puesto: 82, nombre: "Ibai Montero", pais: "ESP", cp: 108 });
   assert.equal(c.actualizado, "10:52 AM - November 13, 2026");
+});
+
+test("2027 World Championship: reconoce las tablas de España y Europa con el encabezado singular", () => {
+  const es = parseClasificacion("Spain\nMasters\n2027 World Championship\n1\tHugo Ejemplo (ESP)\t607\t35");
+  const eu = parseClasificacion("Europe\nMasters\n2027 World Championship\n24\tHugo Ejemplo (ESP)\t607\t35");
+  assert.equal(es.zona, "es");
+  assert.equal(es.temporada, 2027);
+  assert.deepEqual(es.filas.map((fila) => [fila.puesto, fila.nombre]), [[1, "Hugo Ejemplo"]]);
+  assert.equal(eu.zona, "eu");
+  assert.equal(eu.temporada, 2027);
+  assert.deepEqual(eu.filas.map((fila) => [fila.puesto, fila.nombre]), [[24, "Hugo Ejemplo"]]);
 });
 
 test("Europa: por la cabecera, o deducida porque no todo es ESP; con espacios en vez de tabuladores también", () => {
@@ -64,7 +76,16 @@ test("Europa: por la cabecera, o deducida porque no todo es ESP; con espacios en
   assert.equal(sinCabecera.zona, "eu");
   assert.equal(sinCabecera.filas.length, 2);
   assert.equal(parseClasificacion("82 Ibai Montero (ESP) 108 10").zona, "es");
-  assert.deepEqual(parseClasificacion("nada que ver"), { zona: null, filas: [], actualizado: null });
+  assert.deepEqual(parseClasificacion("nada que ver"), { zona: null, temporada: null, filas: [], actualizado: null });
+});
+
+test("casar indica cuándo los CP oficiales no coinciden con el cálculo de la app", () => {
+  const filas = [{ puesto: 1, nombre: "Ana Pérez", pais: "ESP", cp: 607 }];
+  const r = casarJugadores(filas, [
+    { id: "ana", nombre: "Ana", oficial: "Ana Perez", cpApp: 600 },
+    { id: "otro", nombre: "Otro", oficial: "Ana Perez", cpApp: 607 },
+  ]);
+  assert.deepEqual(r.casados.map((x) => [x.id, x.diferenciaCp]), [["ana", true], ["otro", false]]);
 });
 
 test("casar: por el nombre oficial del perfil, sin acentos ni mayúsculas; si no lo tiene, por el de la app", () => {

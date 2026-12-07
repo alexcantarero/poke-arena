@@ -46,10 +46,12 @@ type Props = {
   roundRecord?: { wins: number; losses: number; ties: number; label: string } | null;
   /** De quién es este resultado. Solo se pasa cuando un organizador edita el de otro. */
   playerId?: string;
+  /** v0.144 — el mazo de tu último torneo, ya elegido si este aún no tiene. Solo un mazo (no arquetipo). */
+  deckSugerido?: string | null;
 };
 
 export function TournamentResultForm({
-  season, tournament, result, deckOptions, archetypeOptions, roundRecord, playerId, organizador = false,
+  season, tournament, result, deckOptions, archetypeOptions, roundRecord, playerId, organizador = false, deckSugerido = null,
 }: Props) {
   const lng = useLang(); // v0.49: SIEMPRE la primera línea
 
@@ -138,7 +140,7 @@ export function TournamentResultForm({
         <DeckPicker
           id="deckId" name="deckId"
           options={deckOptions}
-          defaultValue={result?.deckId ?? ""}
+          defaultValue={result?.deckId ?? (result ? "" : deckSugerido && deckOptions.some((o) => o.id === deckSugerido) ? deckSugerido : "")}
           emptyLabel={tr(lng, "x.2d5769ca")}
           placeholder={tr(lng, "x.ccec50e5")}
         />

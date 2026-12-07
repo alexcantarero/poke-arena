@@ -17,6 +17,8 @@ export type Embed = {
   title: string; url?: string; description?: string; color: number;
   fields?: Array<{ name: string; value: string; inline?: boolean }>;
   footer?: { text: string }; timestamp?: string;
+  /** v0.143 — una imagen grande (p. ej. `attachment://informe.png`, subida en el mismo mensaje). */
+  image?: { url: string };
 };
 
 const recortar = (t: string) => (t.length > LIMITE_DESC ? `${t.slice(0, LIMITE_DESC - 1)}…` : t);

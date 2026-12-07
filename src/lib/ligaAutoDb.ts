@@ -100,7 +100,12 @@ export async function avisoRondaApuntada(torneoId: string, round: number, quien:
       .where(and(eq(asistencias.item, `torneo:${torneoId}`), eq(asistencias.estado, "si")))).map((x) => x.p);
     const deTorneo = (await db.select({ p: matches.playerAId }).from(matches).where(eq(matches.tournamentId, torneoId))).map((x) => x.p);
     const a = [...new Set([...van, ...deTorneo])].filter((p) => p !== quien && !conRonda.has(p));
-    if (a.length) await enviarA(a, { titulo: `Ronda ${round}: apunta tu resultado`, cuerpo: t.name, url: `/torneos/${torneoId}/modo`, etiqueta: `r${round}` }, `ronda:${torneoId}:${round}`);
+    // v0.144 — con botones: Gané / Perdí / Empate abren el modo torneo con el resultado ya marcado.
+    const modo = `/torneos/${torneoId}/modo`;
+    if (a.length) await enviarA(a, {
+      titulo: `Ronda ${round}: apunta tu resultado`, cuerpo: t.name, url: modo, etiqueta: `r${round}`,
+      acciones: (["w", "l", "t"] as const).map((r) => ({ accion: r, titulo: r === "w" ? "Gané" : r === "l" ? "Perdí" : "Empate", url: `${modo}?ronda=${round}&r=${r}` })),
+    }, `ronda:${torneoId}:${round}`);
   } catch { /* sin push no pasa nada */ }
 }
 

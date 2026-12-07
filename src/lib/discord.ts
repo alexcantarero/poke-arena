@@ -320,3 +320,53 @@ export async function notificarAgendaSemana(hoyIso: string): Promise<boolean> {
     return false;
   }
 }
+
+/* =========================================================================
+   v0.143 — Mensajes con IMAGEN adjunta (el informe del grupo). Se sube en el
+   mismo mensaje (multipart, `files[0]`) y el embed la enseña con
+   `attachment://`. Así la imagen no necesita una ruta pública: todas las de
+   la app piden sesión.
+   ========================================================================= */
+async function enviarConImagen(canal: Canal, embed: Embed, png: ArrayBuffer, nombre: string): Promise<boolean> {
+  const url = normalizarWebhook(process.env[VARIABLE[canal]]);
+  if (!url) return false;
+  try {
+    const fd = new FormData();
+    fd.append("payload_json", JSON.stringify({
+      username: "PokeArena",
+      embeds: [{ ...embed, image: { url: `attachment://${nombre}` } }],
+      attachments: [{ id: 0, filename: nombre }],
+      allowed_mentions: { parse: [] },
+    }));
+    fd.append("files[0]", new Blob([png], { type: "image/png" }), nombre);
+    const res = await fetch(url, { method: "POST", body: fd, signal: AbortSignal.timeout(15000), cache: "no-store" });
+    if (!res.ok) console.warn(`[discord] ${canal} (imagen): HTTP ${res.status}`);
+    return res.ok;
+  } catch {
+    console.warn(`[discord] ${canal} (imagen): sin respuesta`);
+    return false;
+  }
+}
+
+/** v0.143 — El informe del grupo tras un evento grande, con su imagen, al canal de resultados (o al general). */
+export async function notificarInformeGrupo(embed: Embed, png: ArrayBuffer | null, nombre: string): Promise<boolean> {
+  try {
+    for (const canal of ["resultados", "liga", "agenda"] as const) {
+      if (!normalizarWebhook(process.env[VARIABLE[canal]])) continue;
+      if (png && await enviarConImagen(canal, embed, png, nombre)) return true;
+      return enviar(canal, embed); // sin imagen (o si la subida falla), el texto
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** v0.143 — El ranking de Forma de la semana, los lunes, al canal de la liga (o al general). */
+export async function notificarFormaSemanal(embed: Embed): Promise<boolean> {
+  try {
+    return await enviarAvisoGeneral(embed);
+  } catch {
+    return false;
+  }
+}

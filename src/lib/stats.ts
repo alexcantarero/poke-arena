@@ -815,6 +815,8 @@ export function matchupMatrix(
   minGames = 1,
   archById?: Map<string, Archetype>,
   archetypeIdOf: (id: string) => string = (id) => id,
+  /** v0.143 — cruces de fuera de `matches` (las partidas del PTCG Live): arquetipo propio, rival y resultado. Cuentan en las dos direcciones. */
+  extra: ReadonlyArray<{ a: string; b: string; r: "w" | "l" | "d" }> = [],
 ): Matrix {
   const m = new Map<string, Map<string, { n: number; w: number; d: number }>>();
   const add = (x: string, y: string, r: "w" | "l" | "d") => {
@@ -851,6 +853,12 @@ export function matchupMatrix(
     if (o.winner === "tie") { add(A.id, B.id, "d"); add(B.id, A.id, "d"); }
     else if (o.winner === "a") { add(A.id, B.id, "w"); add(B.id, A.id, "l"); }
     else { add(A.id, B.id, "l"); add(B.id, A.id, "w"); }
+  }
+  for (const x of extra) {
+    if (!x.a || !x.b) continue;
+    if (x.r === "d") { add(x.a, x.b, "d"); add(x.b, x.a, "d"); }
+    else if (x.r === "w") { add(x.a, x.b, "w"); add(x.b, x.a, "l"); }
+    else { add(x.a, x.b, "l"); add(x.b, x.a, "w"); }
   }
   const totals = new Map<string, number>();
   for (const [k, row] of m) {

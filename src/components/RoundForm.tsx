@@ -73,8 +73,12 @@ const RESULTS = [
 export function RoundForm({
   tournamentId, playerId, round, bestOf, rivalDecks, archetypeOptions, myDecks,
   lockedDeckId, existing, onCancel, maxRound, rivalPlayers = [], tipoTorneo, jugador, probCruce = {}, directo = false,
-  causasIniciales = [],
+  causasIniciales = [], deckSugerido = null, frecuentes = [],
 }: {
+  /** v0.144 — los mazos rivales más vistos estos días (ids de opción): un toque. */
+  frecuentes?: string[];
+  /** v0.144 — el mazo (o arquetipo) de tu último torneo: viene ya elegido en la primera ronda. */
+  deckSugerido?: string | null;
   /** v0.123 — causas de derrota ya guardadas de esta ronda. */
   causasIniciales?: string[];
   /** v0.63 — quien apunta la ronda, para su lado del panel de enfrentamiento. */
@@ -146,6 +150,9 @@ export function RoundForm({
   /* Lo mismo para tu propio mazo: si todavía no tienes la lista de 60 cartas
      registrada, puedes fijar el torneo solo con el arquetipo. */
   const ownOptions = [...myDecks, ...archetypeOptions];
+  // v0.144 — los chips de los más vistos (solo los que están en la lista) y una versión para reiniciar el selector al tocar uno.
+  const chips = frecuentes.map((id) => rivalOptions.find((o) => o.id === id)).filter((o): o is DeckOption => Boolean(o)).slice(0, 6);
+  const [versionRival, setVersionRival] = useState(0);
 
   const [mode, setMode] = useState<"quick" | "games">(hasGames ? "games" : "quick");
   const [result, setResult] = useState<string>(
@@ -371,12 +378,24 @@ export function RoundForm({
       {!especial && (
       <div className="flex flex-col gap-1.5">
         <label className="label" htmlFor={`arch-${round}`}>{tr(lng, "x.d5d31276")} <span className="text-loss" aria-hidden="true">*</span></label>
+        {/* v0.144 — los más vistos, a un toque (como en el modo torneo). */}
+        {!m && chips.length > 0 && (
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr(lng, "v135.masVistos")}>
+            {chips.map((o) => (
+              <button key={o.id} type="button" className="chip" aria-pressed={mazoRival === o.id}
+                onClick={() => { setMazoRival(o.id); setVersionRival((v) => v + 1); }}>
+                {o.archetypeName || o.name}
+              </button>
+            ))}
+          </div>
+        )}
         <DeckPicker
+          key={`rival-${versionRival}`}
           id={`arch-${round}`} name="opponentDeck"
           options={rivalOptions}
           onChange={setMazoRival}
           defaultValue={
-            m?.deckBId ?? (m?.opponentArchetypeId ? archetypeValue(m.opponentArchetypeId) : "")
+            versionRival > 0 ? mazoRival : m?.deckBId ?? (m?.opponentArchetypeId ? archetypeValue(m.opponentArchetypeId) : "")
           }
           emptyLabel={tr(lng, "x.59787b9a")}
           placeholder={tr(lng, "x.acb9d3fc")}
@@ -408,7 +427,7 @@ export function RoundForm({
           <DeckPicker
             id={`deck-${round}`} name="deckAId"
             options={ownOptions}
-            defaultValue={m?.deckAId ?? (m?.archetypeAId ? archetypeValue(m.archetypeAId) : "")}
+            defaultValue={m?.deckAId ?? (m?.archetypeAId ? archetypeValue(m.archetypeAId) : (deckSugerido && ownOptions.some((o) => o.id === deckSugerido) ? deckSugerido : ""))}
             emptyLabel={tr(lng, "x.59787b9a")}
             placeholder={tr(lng, "x.7bc58df3")}
           />

@@ -6,10 +6,11 @@
 import { redirect } from "next/navigation";
 import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { archetypes, deckFavorites, decks, ladderEntries, liveSesiones, matches, players, tournamentResults, tournaments } from "@/db/schema";
+import { archetypes, deckFavorites, decks, ladderEntries, livePartidas, liveSesiones, matches, players, tournamentResults, tournaments } from "@/db/schema";
+import { leerImportadas, partidasNuevas } from "@/lib/livePartidas";
 import { nivelValido } from "@/lib/dificultad";
 import { pesoLadder, rangoDelPeriodo } from "@/lib/ladderPeso";
-import { votar } from "@/lib/mazosExtraDb";
+import { huellasLive, votar } from "@/lib/mazosExtraDb";
 import { creaCiclo } from "@/lib/arquetipos";
 import { canManageLeague } from "@/lib/auth";
 import { parseDeckList, suggestArchetype } from "@/lib/decklist";
@@ -352,4 +353,56 @@ export async function anotarSesionLive(fd: FormData) {
   refresh();
   redirect(withFlash(safeBack(fd, `/mazos/${deckId}`), "ok",
     `Sesión guardada: ${wins}-${losses}${rango != null ? ` con ${rango} de ladder (peso ${pesoLadder(rango).toLocaleString("es-ES")})` : " (sin rango del ladder en esas fechas: peso 1)"}.`));
+}
+
+/**
+ * v0.143 — Importar partidas del PTCG Live UNA A UNA: además de la sesión del
+ * día (victorias y derrotas con su rango del ladder, como antes), cada partida
+ * con el mazo del rival, para la matriz de emparejamientos. Del rival solo se
+ * guarda el arquetipo, nunca su nick. Las partidas ya importadas (misma
+ * huella) no se cuentan otra vez. Sin la migración 0041, se guarda solo la
+ * sesión, como en la v0.141.
+ */
+export async function importarPartidasLive(fd: FormData) {
+  const actor = await requireActor();
+  const deckId = str(fd, "deckId");
+  const volver = safeBack(fd, `/mazos/${deckId}`);
+  const [d] = await db.select().from(decks).where(eq(decks.id, deckId));
+  if (!d || !canEditDeck(actor, d)) return;
+  const quien = d.playerId ?? actor.id;
+  const hoy = isoDate(fd, "fecha") ?? todayISO();
+  const ya = await huellasLive(quien);
+  const nuevas = partidasNuevas(leerImportadas(str(fd, "partidas")), ya ?? new Set());
+  if (!nuevas.length) return redirect(withFlash(volver, "error", "Esas partidas ya estaban importadas."));
+  // Los arquetipos del rival tienen que existir: lo que no, se queda sin rival (y fuera de la matriz).
+  const validos = new Set((await db.select({ id: archetypes.id }).from(archetypes)).map((a) => a.id));
+  const wins = nuevas.filter((p) => p.r === "w").length, losses = nuevas.length - wins;
+  const entradas = await db.select({ elo: ladderEntries.elo, creado: ladderEntries.createdAt }).from(ladderEntries).where(eq(ladderEntries.playerId, quien));
+  const [p] = await db.select({ elo: players.ladderElo }).from(players).where(eq(players.id, quien));
+  const rango = rangoDelPeriodo(entradas.map((e) => ({ elo: e.elo, fecha: e.creado.toISOString().slice(0, 10) })), hoy, hoy, p?.elo ?? null);
+  const sesionId = newId("ls");
+  try {
+    await db.insert(liveSesiones).values({ id: sesionId, deckId, playerId: quien, wins, losses, desde: hoy, hasta: hoy, rango });
+  } catch (e) {
+    console.warn("[live] sesión sin guardar (¿falta la migración 0038?)", e instanceof Error ? e.message : e);
+    return redirect(withFlash(volver, "error", "No se ha podido guardar la sesión: falta la migración 0038."));
+  }
+  let conCruce = 0;
+  if (ya) {
+    try {
+      const filas = nuevas.map((x) => ({
+        id: newId("lp"), playerId: quien, deckId, sesionId, archetypeId: d.archetypeId,
+        rivalArchetypeId: x.rival && validos.has(x.rival) ? x.rival : null,
+        resultado: x.r, empece: x.empece, fecha: hoy, rango, huella: x.h,
+      }));
+      await db.insert(livePartidas).values(filas).onConflictDoNothing();
+      conCruce = filas.filter((x) => x.rivalArchetypeId).length;
+    } catch (e) {
+      console.warn("[live] partidas sin guardar (¿falta la migración 0041?)", e instanceof Error ? e.message : e);
+    }
+  }
+  await db.update(decks).set({ liveWins: d.liveWins + wins, liveLosses: d.liveLosses + losses }).where(eq(decks.id, deckId));
+  refresh();
+  redirect(withFlash(volver, "ok",
+    `Importadas ${nuevas.length} partida(s): ${wins}-${losses}${ya ? `, ${conCruce} con el mazo del rival para la matriz` : ""}.`));
 }

@@ -5,8 +5,9 @@ import {
 } from "@/lib/cp";
 import { medallaDe, usaEscalaRegional } from "@/lib/rangos";
 import { fmtDate } from "@/lib/format";
-import { tr } from "@/lib/i18n";
+import { tr, trf } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
+import type { CpOficial } from "@/lib/data";
 
 /* =========================================================================
    Championship Points, explicados.
@@ -66,7 +67,7 @@ function listAnd(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
 }
 
-export async function CpBreakdown({ cp }: { cp: CpTotals }) {
+export async function CpBreakdown({ cp, cpOficial }: { cp: CpTotals; cpOficial?: CpOficial | null }) {
   const lng = await getLang(); // v0.49
 
   const table = getSeason(cp.season);
@@ -142,12 +143,30 @@ export async function CpBreakdown({ cp }: { cp: CpTotals }) {
         <div className="min-w-0">
           <h2 className="text-lg font-bold">Championship Points {cp.season}</h2>
           <p className="text-xs text-muted">
-            {cp.total} CP en total
+            {cpOficial
+              ? trf(lng, "v143.cpDetalle", { oficial: cpOficial.cp, app: cp.total })
+              : `${cp.total} CP en total`}
             {cp.confirmed ? "" : " · las cifras de esta temporada aún no son oficiales"}
           </p>
         </div>
         <Link className="btn btn-ghost btn-sm" href="/torneos">{tr(lng, "x.f02a0f3c")}</Link>
       </div>
+
+      {cpOficial && (
+        <p
+          role={cpOficial.cp === cp.total ? "status" : "alert"}
+          className={`border-t border-line-soft px-4 py-2 text-xs ${cpOficial.cp === cp.total ? "text-muted" : "font-semibold text-loss"}`}
+        >
+          {cpOficial.cp === cp.total
+            ? tr(lng, "v143.cpCoinciden")
+            : trf(lng, "v143.cpDiscrepancia", { oficial: cpOficial.cp, app: cp.total })}
+          {" · "}
+          {trf(lng, "v143.cpOrigen", {
+            zona: tr(lng, cpOficial.sourceZone === "es" ? "zone.spain" : "zone.europe"),
+            fecha: fmtDate(cpOficial.updatedAt.toISOString()),
+          })}
+        </p>
+      )}
 
       {/* La invitación va la primera porque es lo más importante que le puede
           pasar a alguien en una temporada, y porque no se deduce del total:

@@ -32,6 +32,10 @@ import { guardarDireccion } from "@/lib/torneoDireccionDb";
 import { buscarDuplicado } from "@/lib/duplicados";
 import { after } from "next/server";
 import { avisoRondaApuntada } from "@/lib/ligaAutoDb";
+import { estaEnTorneo, hayRondasPorOtro, registrarRondaPorOtro, resolverRondaPorOtro } from "@/lib/rondasPorOtroDb";
+import { MOTIVO_POR_OTRO, puedeApuntarPorOtro } from "@/lib/rondaPorOtro";
+import { leerRondasParaGuardar } from "@/lib/pegarLabs";
+import { ARCHETYPE_PREFIX } from "@/lib/types";
 
 export async function saveTournament(fd: FormData) {
   const actor = await requireActor();
@@ -347,7 +351,7 @@ type ResultadoRonda =
   | { ok: false; error: string; silencioso?: boolean };
 const calla = (error: string): ResultadoRonda => ({ ok: false, error, silencioso: true });
 
-async function guardarRondaNucleo(fd: FormData, actor: Actor): Promise<ResultadoRonda> {
+async function guardarRondaNucleo(fd: FormData, actor: Actor, opciones: { sinAviso?: boolean } = {}): Promise<ResultadoRonda> {
   const tournamentId = str(fd, "tournamentId");
   if (!tournamentId) return calla("Falta el torneo.");
   const tour = (await db.select().from(tournaments).where(eq(tournaments.id, tournamentId)))[0];
@@ -355,7 +359,11 @@ async function guardarRondaNucleo(fd: FormData, actor: Actor): Promise<Resultado
 
   // De quién es la ronda. La propia siempre; la de otro solo un organizador.
   const playerId = str(fd, "playerId") || actor.id;
-  if (!owns(actor, playerId)) return calla("No puedes apuntar rondas de otra persona.");
+  /* v0.144 — o la de otro del grupo que esté en el mismo torneo, si tú también
+     estás: se guarda y a su dueño le llega un aviso para confirmarla (ver
+     `lib/rondaPorOtro.ts`). Sin la migración 0042, como antes. */
+  const porOtro = !owns(actor, playerId);
+  if (porOtro && !(await hayRondasPorOtro())) return calla("No puedes apuntar rondas de otra persona.");
 
   /* Solo un torneo abierto acepta rondas. Cerrado, porque es el sentido de
      cerrarlo —si se pudiera seguir escribiendo, «cerrado» sería un adorno—; y
@@ -577,6 +585,15 @@ async function guardarRondaNucleo(fd: FormData, actor: Actor): Promise<Resultado
   /* v0.15 — el drop. Con «No he acabado el torneo» guardado no se aceptan
      rondas NUEVAS; corregir las que ya estaban sí. La ficha ya no enseña el
      formulario, pero esto es la comprobación de verdad. */
+  if (porOtro) {
+    const permiso = puedeApuntarPorOtro({
+      actor: actor.id, objetivo: playerId, abierto: tour.status === "open",
+      actorEsta: await estaEnTorneo(tournamentId, actor.id), objetivoEsta: await estaEnTorneo(tournamentId, playerId),
+      yaTieneRonda: Boolean(existing) || Boolean(editingId),
+    });
+    if (!permiso.ok) return { ok: false, error: MOTIVO_POR_OTRO[permiso.motivo] };
+  }
+
   if (!existing && existingResult?.dropped) {
     return { ok: false, error: await msj("x.85f12362") };
   }
@@ -646,9 +663,14 @@ async function guardarRondaNucleo(fd: FormData, actor: Actor): Promise<Resultado
     justLocked ? deckAId : null,
     justLocked ? archetypeAId : null,
   );
+  // v0.144 — apuntada por otro: a su dueño, el aviso para confirmarla. Tocada por su dueño: resuelta.
+  if (porOtro) await registrarRondaPorOtro(id, playerId, actor.id);
+  else if (existing && actor.id === playerId) await resolverRondaPorOtro(id, playerId, "corregida");
   refresh();
   // v0.140 — «Ronda N: apunta tu resultado» a los del grupo en el torneo de hoy (después de responder).
-  try { after(() => avisoRondaApuntada(tournamentId, round, playerId)); } catch { /* fuera de una petición */ }
+  if (!opciones.sinAviso) {
+    try { after(() => avisoRondaApuntada(tournamentId, round, playerId)); } catch { /* fuera de una petición */ }
+  }
   return { ok: true, round, id };
 }
 
@@ -658,7 +680,8 @@ export async function saveTournamentRound(fd: FormData) {
   /* v0.108 — desde el modo directo, se vuelve al modo directo. */
   const destinoRonda = str(fd, "directo") === "1" ? `/torneos/${tournamentId}?directo=1` : `/torneos/${tournamentId}`;
   const r = await guardarRondaNucleo(fd, actor);
-  if (r.ok) return redirect(withFlash(destinoRonda, "ok", `Ronda ${r.round} guardada.`));
+  const deOtro = Boolean(str(fd, "playerId")) && str(fd, "playerId") !== actor.id && !canManageLeague(actor.role);
+  if (r.ok) return redirect(withFlash(destinoRonda, "ok", deOtro ? `Ronda ${r.round} apuntada. Le llega un aviso para confirmarla.` : `Ronda ${r.round} guardada.`));
   if (r.silencioso) return;
   redirect(withFlash(destinoRonda, "error", r.error));
 }
@@ -898,3 +921,121 @@ export async function fusionarTorneos(fd: FormData) {
   redirect(withFlash("/torneos/duplicados", "ok", `Fusionados en «${keep.name}».${perdidas ? ` ${perdidas} ronda(s) repetida(s) del otro se han descartado.` : ""}`));
 }
 
+
+/**
+ * v0.143 — Mandar (o volver a mandar) a Discord el informe del grupo de un
+ * torneo, con su imagen. Solo organizadores. El cron lo manda solo entre 2 y
+ * 7 días después de un evento grande; esto es para adelantarlo o repetirlo.
+ */
+export async function enviarInformeGrupo(fd: FormData) {
+  await requireManager();
+  const torneoId = str(fd, "tournamentId");
+  const vuelta = `/torneos/${torneoId}`;
+  const { loadSnapshot } = await import("@/lib/data");
+  const { datosInformeGrupo } = await import("@/lib/informeGrupoDb");
+  const { embedInformeGrupo } = await import("@/lib/informeGrupo");
+  const { notificarInformeGrupo, urlApp } = await import("@/lib/discord");
+  const { guardarAjuste } = await import("@/lib/ajustesExtraDb");
+  const d = datosInformeGrupo(await loadSnapshot(), torneoId);
+  if (!d) return redirect(withFlash(vuelta, "error", "Nadie del grupo tiene resultado ni rondas en este torneo."));
+  const app = urlApp();
+  let png: ArrayBuffer | null = null;
+  try {
+    const { imagenInformeGrupo } = await import("@/lib/informeGrupoImagen");
+    png = await imagenInformeGrupo(d, app).arrayBuffer();
+  } catch { png = null; }
+  const ok = await notificarInformeGrupo(embedInformeGrupo(d.torneo, d.informe, app), png, `informe-${torneoId}.png`);
+  if (ok) await guardarAjuste(`informe_grupo:${torneoId}`, todayISO());
+  redirect(withFlash(vuelta, ok ? "ok" : "error", ok ? "Informe del grupo enviado a Discord." : "No se ha podido enviar: revisa los webhooks de Discord en Ajustes."));
+}
+
+/**
+ * v0.144 — Guardar de una vez las rondas pegadas desde Limitless Labs (o
+ * escritas a mano en esa lista). Solo las propias. Las rondas que ya estaban
+ * apuntadas NO se pisan; las que no tienen mazo del rival (y no son BYE) se
+ * saltan, porque una ronda sin mazo enfrente no se puede guardar.
+ */
+export async function guardarRondasPegadas(fd: FormData) {
+  const actor = await requireActor();
+  const tournamentId = str(fd, "tournamentId");
+  const vuelta = `/torneos/${tournamentId}`;
+  const rondas = leerRondasParaGuardar(str(fd, "rondas"));
+  if (!rondas.length) return redirect(withFlash(vuelta, "error", "No había ninguna ronda que guardar."));
+  const ya = new Set((await db.select({ r: matches.round }).from(matches).where(and(
+    eq(matches.tournamentId, tournamentId), eq(matches.playerAId, actor.id), isNull(matches.playerBId),
+  ))).map((x) => x.r));
+  const miMazo = str(fd, "deckAId");
+  let guardadas = 0, saltadas = 0, sinMazo = 0;
+  let error: string | null = null;
+  for (const r of rondas) {
+    if (ya.has(r.ronda)) { saltadas++; continue; }
+    if (!r.bye && !r.arq) { sinMazo++; continue; }
+    const f = new FormData();
+    f.set("tournamentId", tournamentId);
+    f.set("playerId", actor.id);
+    f.set("round", String(r.ronda));
+    f.set("mode", "quick");
+    if (miMazo) f.set("deckAId", miMazo);
+    if (r.bye) f.set("bye", "1");
+    else {
+      f.set("result", r.r === "w" ? "a" : r.r === "l" ? "b" : "tie");
+      f.set("opponentDeck", `${ARCHETYPE_PREFIX}${r.arq}`);
+    }
+    const res = await guardarRondaNucleo(f, actor, { sinAviso: true });
+    if (res.ok) guardadas++;
+    else { error = res.error; break; }
+  }
+  refresh();
+  const partes = [`${guardadas} ronda(s) guardada(s)`];
+  if (saltadas) partes.push(`${saltadas} ya estaban apuntadas (no se han tocado)`);
+  if (sinMazo) partes.push(`${sinMazo} sin mazo del rival (apúntalas a mano)`);
+  redirect(withFlash(vuelta, error && !guardadas ? "error" : "ok", error ? `${partes.join(", ")}. Se paró en una: ${error}` : `${partes.join(", ")}.`));
+}
+
+/** v0.144 — Confirmar (o ir a corregir) una ronda que te apuntó otro del grupo. */
+export async function confirmarRondaPorOtro(fd: FormData) {
+  const actor = await requireActor();
+  const matchId = str(fd, "matchId");
+  const ok = await resolverRondaPorOtro(matchId, actor.id, "confirmada");
+  refresh();
+  redirect(withFlash("/avisos", ok ? "ok" : "error", ok ? "Ronda confirmada." : "Esa ronda ya estaba resuelta."));
+}
+
+/**
+ * v0.145 — Importar desde Limitless Labs con un enlace. El del evento: a todos
+ * los del grupo que salgan en su clasificación (por su nombre de Play!
+ * Pokémon). El de la página de un jugador: a quien lo pega (o, si es
+ * organizador, a quien elija). Para el evento hay que estar en el torneo o
+ * ser organizador.
+ */
+export async function importarDesdeLabs(fd: FormData) {
+  const actor = await requireActor();
+  const tournamentId = str(fd, "tournamentId");
+  const vuelta = `/torneos/${tournamentId}`;
+  const url = str(fd, "url").slice(0, 300);
+  const { enlaceLabs } = await import("@/lib/pegarLabs");
+  const e = enlaceLabs(url);
+  if (!e) return redirect(withFlash(vuelta, "error", "Pega un enlace de labs.limitlesstcg.com (el del evento o el de tu página de jugador)."));
+  const { importarGrupoLabs, importarJugadorLabs } = await import("@/lib/labsDb");
+  const manager = canManageLeague(actor.role);
+  let r;
+  if (e.jugador) {
+    const pedido = str(fd, "playerId");
+    const playerId = manager && pedido ? pedido : actor.id;
+    r = await importarJugadorLabs(tournamentId, playerId, url, actor.id);
+  } else {
+    const { estaEnTorneo } = await import("@/lib/rondasPorOtroDb");
+    if (!manager && !(await estaEnTorneo(tournamentId, actor.id))) {
+      return redirect(withFlash(vuelta, "error", "Para importar a todo el grupo tienes que estar en este torneo (o ser organizador). Con el enlace de tu página de jugador te importas tú."));
+    }
+    r = await importarGrupoLabs(tournamentId, url, actor.id);
+  }
+  refresh();
+  if (r.error) return redirect(withFlash(vuelta, "error", r.error));
+  const partes = [`${r.jugadores} del grupo importado(s), ${r.rondas} ronda(s) nueva(s)`];
+  if (r.sinMazo) partes.push(`${r.sinMazo} sin mazo rival reconocido`);
+  if (r.noEncontrados.length) partes.push(`no salen en Labs: ${r.noEncontrados.join(", ")}`);
+  if (r.ambiguos.length) partes.push(`varios con el mismo nombre (que peguen su enlace): ${r.ambiguos.join(", ")}`);
+  if (r.sinNombre.length) partes.push(`sin nombre de Play! en su perfil: ${r.sinNombre.join(", ")}`);
+  redirect(withFlash(vuelta, "ok", `${partes.join(". ")}.`));
+}

@@ -18,6 +18,24 @@ test("una tabla que falta se nombra como tabla, y sin distinguir mayúsculas", (
   assert.deepEqual(f.map((x) => x.que), [["tabla uso_lecturas"]]);
 });
 
+test("si faltan las tablas añadidas en las v0.143, v0.144 y v0.145.1, indica sus migraciones", () => {
+  const nuevas = ["live_partidas.huella", "rondas_por_otro.estado", "player_official_cp.cp"];
+  const f = faltantes(TODO.filter((c) => !nuevas.includes(c)));
+  assert.deepEqual(f, [{
+    migracion: "drizzle/0041_v0_143_0.sql",
+    version: "0.143",
+    que: ["live_partidas.huella"],
+  }, {
+    migracion: "drizzle/0042_v0_144_0.sql",
+    version: "0.144",
+    que: ["rondas_por_otro.estado"],
+  }, {
+    migracion: "drizzle/0043_v0_145_1.sql",
+    version: "0.145.1",
+    que: ["player_official_cp.cp"],
+  }]);
+});
+
 test("reconoce el 42703 de Postgres, directo, envuelto o por el texto", () => {
   assert.equal(esColumnaQueFalta({ code: "42703" }), true);
   assert.equal(esColumnaQueFalta({ message: "Failed query", cause: { code: "42703" } }), true);
